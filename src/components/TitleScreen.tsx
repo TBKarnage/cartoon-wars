@@ -1,6 +1,6 @@
 import React from 'react';
 import { HUB_URL } from '../config/appDefaults';
-import { DIFFICULTIES, MAX_CAMPAIGN_STAGE } from '../game/data';
+import { DIFFICULTIES, MAX_CAMPAIGN_STAGE, getStageMeta } from '../game/data';
 import type { DifficultyId, GameMode, SaveProgress } from '../game/types';
 import {
   ChevronLeftIcon,
@@ -8,8 +8,12 @@ import {
   CoinIcon,
   CrownIcon,
   GearIcon,
+  MusicOffIcon,
+  MusicOnIcon,
   PlayIcon,
   ShopIcon,
+  SoundOffIcon,
+  SoundOnIcon,
 } from './Icons';
 
 export function navigateToHub(): void {
@@ -49,6 +53,10 @@ export function navigateToHub(): void {
 interface TitleScreenProps {
   progress: SaveProgress;
   unlockAllStages: boolean;
+  soundEnabled: boolean;
+  musicEnabled: boolean;
+  onToggleSound: () => void;
+  onToggleMusic: () => void;
   onSelectDifficulty: (diff: DifficultyId) => void;
   onSelectStage: (stage: number) => void;
   onStartBattle: (mode: GameMode, stage: number) => void;
@@ -59,6 +67,10 @@ interface TitleScreenProps {
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   progress,
   unlockAllStages,
+  soundEnabled,
+  musicEnabled,
+  onToggleSound,
+  onToggleMusic,
   onSelectDifficulty,
   onSelectStage,
   onStartBattle,
@@ -70,6 +82,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     : Math.min(MAX_CAMPAIGN_STAGE, progress.highestStageCleared + 1);
   const currentStage = Math.min(maxSelectableStage, Math.max(1, progress.selectedStage));
   const isBossStage = currentStage % 5 === 0;
+  const stageMeta = getStageMeta(currentStage);
 
   return (
     <div className="title-overlay">
@@ -83,6 +96,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <CoinIcon size={16} />
             <span>{progress.gold.toLocaleString()}</span>
           </div>
+          <button
+            type="button"
+            className="comic-btn icon-only-btn"
+            aria-label={musicEnabled ? 'Mute Music' : 'Unmute Music'}
+            title={musicEnabled ? 'Music On' : 'Music Off'}
+            onClick={onToggleMusic}
+          >
+            {musicEnabled ? <MusicOnIcon size={18} /> : <MusicOffIcon size={18} />}
+          </button>
+          <button
+            type="button"
+            className="comic-btn icon-only-btn"
+            aria-label={soundEnabled ? 'Mute SFX' : 'Unmute SFX'}
+            title={soundEnabled ? 'SFX On' : 'SFX Off'}
+            onClick={onToggleSound}
+          >
+            {soundEnabled ? <SoundOnIcon size={18} /> : <SoundOffIcon size={18} />}
+          </button>
           <button
             type="button"
             className="comic-btn icon-only-btn"
@@ -139,7 +170,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <div className="stage-readout">
             <div className="stage-title-line">
-              <span>Stage {currentStage} / {MAX_CAMPAIGN_STAGE}</span>
+              <span>Stage {currentStage}: {stageMeta.name}</span>
               {isBossStage && (
                 <span className="boss-chip">
                   <CrownIcon size={13} /> BOSS
@@ -147,8 +178,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               )}
             </div>
             <div className="stage-meta-line">
-              Cleared: {progress.highestStageCleared}/{MAX_CAMPAIGN_STAGE}
-              {progress.bestEndlessWave > 0 ? ` • Endless Best: Wave ${progress.bestEndlessWave}` : ''}
+              {stageMeta.chapterName} • Cleared {progress.highestStageCleared}/{MAX_CAMPAIGN_STAGE}
+              {progress.bestEndlessWave > 0 ? ` • Endless W${progress.bestEndlessWave}` : ''}
             </div>
           </div>
 

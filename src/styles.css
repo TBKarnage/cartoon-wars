@@ -757,15 +757,21 @@ body,
 .power-btn {
   position: relative;
   flex-direction: column;
-  min-width: 62px;
+  min-width: 66px;
   height: 70px;
-  padding: 6px;
+  padding: 5px 6px;
   background: #ffedd5;
   overflow: hidden;
+  gap: 2px;
 }
 
 .power-btn.ready {
   background: #fed7aa;
+}
+
+.power-btn.ultimate-btn.ready {
+  background: linear-gradient(180deg, #fde047 0%, #fb923c 100%);
+  box-shadow: 0 3px 0 var(--ink), 0 0 12px rgba(234, 88, 12, 0.55);
 }
 
 .power-btn.targeting {
@@ -774,8 +780,36 @@ body,
 }
 
 .power-btn-name {
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 900;
+}
+
+.ult-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  background: var(--ink);
+  color: #fde047;
+  font-size: 0.52rem;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+.ult-req-label {
+  font-size: 0.56rem;
+  font-weight: 900;
+  color: #7c2d12;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+  padding: 1px 4px;
+  line-height: 1.1;
+}
+
+.stage-badge-sub {
+  font-weight: 700;
+  opacity: 0.86;
 }
 
 /* Modals (Pause, Victory/Defeat, Settings) */

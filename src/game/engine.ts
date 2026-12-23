@@ -18,6 +18,7 @@ import {
   getMaxManaPool,
   getPlayerCastleMaxHp,
   getStageConfig,
+  getStageMeta,
   getUnitStatMultiplier,
 } from './data';
 import type {
@@ -38,6 +39,7 @@ import type {
 export const TURRET_X = PLAYER_CASTLE_X + 26;
 export const TURRET_Y = GROUND_Y - 124;
 export const ARROW_GRAVITY = 720;
+export const BOW_MAX_TARGET_X = ENEMY_CASTLE_X - 240;
 
 export interface AimState {
   active: boolean;
@@ -45,6 +47,7 @@ export interface AimState {
   targetY: number;
   vx: number;
   vy: number;
+  flightTime: number;
 }
 
 export function computeParabolicLaunch(
@@ -53,16 +56,17 @@ export function computeParabolicLaunch(
   targetX: number,
   targetY: number,
   gravity = ARROW_GRAVITY,
-): { vx: number; vy: number; flightTime: number } {
-  const clampedTargetX = Math.max(originX + 90, Math.min(WORLD_WIDTH - 40, targetX));
+  maxTargetX = WORLD_WIDTH - 40,
+): { vx: number; vy: number; flightTime: number; targetX: number; targetY: number } {
+  const clampedTargetX = Math.max(originX + 75, Math.min(maxTargetX, targetX));
   const clampedTargetY = Math.max(120, Math.min(GROUND_Y, targetY));
   const dx = clampedTargetX - originX;
   const dy = clampedTargetY - originY;
   // Scale flight time gently by horizontal distance so close shots feel snappy and far shots arc nicely
-  const flightTime = Math.max(0.36, Math.min(1.38, dx / 760 + 0.2));
+  const flightTime = Math.max(0.34, Math.min(1.36, dx / 780 + 0.18));
   const vx = dx / flightTime;
   const vy = (dy - 0.5 * gravity * flightTime * flightTime) / flightTime;
-  return { vx, vy, flightTime };
+  return { vx, vy, flightTime, targetX: clampedTargetX, targetY: clampedTargetY };
 }
 
 export class CartoonWarsEngine {
@@ -102,7 +106,7 @@ export class CartoonWarsEngine {
   public bowCooldown = 0;
   public bowCooldownMax = 0.95;
   public bowAngle = -0.35;
-  public aim: AimState = { active: false, targetX: 620, targetY: GROUND_Y - 30, vx: 480, vy: -220 };
+  public aim: AimState = { active: false, targetX: 620, targetY: GROUND_Y - 30, vx: 480, vy: -220, flightTime: 0.78 };
 
   public unitCooldowns: Record<PlayerUnitId, number>;
   public unitCooldownMax: Record<PlayerUnitId, number>;
@@ -288,17 +292,25 @@ export class CartoonWarsEngine {
     this.mana -= def.manaCost;
     this.unitCooldowns[unitId] = def.spawnCooldown;
     this.spawnPlayerUnitInternal(unitId, PLAYER_CASTLE_X + 74 + Math.random() * 14);
-    soundFx.playSummon();
+    soundFx.playSummon(def.tier);
     return true;
   }
 
   public updateAim(worldX: number, worldY: number, active: boolean): void {
+    const launch = computeParabolicLaunch(
+      TURRET_X,
+      TURRET_Y,
+      worldX,
+      worldY,
+      ARROW_GRAVITY,
+      BOW_MAX_TARGET_X,
+    );
     this.aim.active = active;
-    this.aim.targetX = Math.max(TURRET_X + 90, Math.min(WORLD_WIDTH - 40, worldX));
-    this.aim.targetY = Math.max(120, Math.min(GROUND_Y, worldY));
-    const launch = computeParabolicLaunch(TURRET_X, TURRET_Y, this.aim.targetX, this.aim.targetY);
+    this.aim.targetX = launch.targetX;
+    this.aim.targetY = launch.targetY;
     this.aim.vx = launch.vx;
     this.aim.vy = launch.vy;
+    this.aim.flightTime = launch.flightTime;
     this.bowAngle = Math.atan2(launch.vy, launch.vx);
   }
 
@@ -317,7 +329,14 @@ export class CartoonWarsEngine {
     this.bowCooldownMax = reload;
     this.bowCooldown = reload;
 
-    const launch = computeParabolicLaunch(TURRET_X, TURRET_Y, this.aim.targetX, this.aim.targetY);
+    const launch = computeParabolicLaunch(
+      TURRET_X,
+      TURRET_Y,
+      this.aim.targetX,
+      this.aim.targetY,
+      ARROW_GRAVITY,
+      BOW_MAX_TARGET_X,
+    );
     this.bowAngle = Math.atan2(launch.vy, launch.vx);
 
     const kind =
@@ -327,12 +346,13 @@ export class CartoonWarsEngine {
           ? 'arrow_explosive'
           : 'arrow_standard';
 
+    // Spawn at exact (TURRET_X, TURRET_Y) so projectile follows the exact predicted trajectory arc
     this.projectiles.push({
       uid: this.nextUid++,
       team: 'player',
       kind,
-      x: TURRET_X + Math.cos(this.bowAngle) * 18,
-      y: TURRET_Y + Math.sin(this.bowAngle) * 18,
+      x: TURRET_X,
+      y: TURRET_Y,
       vx: launch.vx,
       vy: launch.vy,
       gravity: ARROW_GRAVITY,
@@ -346,8 +366,18 @@ export class CartoonWarsEngine {
       life: 4.5,
     });
 
-    soundFx.playBowTwang(this.selectedArrow !== 'standard');
+    soundFx.playBowTwang(this.selectedArrow);
     return true;
+  }
+
+  public getMeteorLockedReason(): string | null {
+    if (this.manaLevel < MAX_MANA_LEVEL) {
+      return `Lv.${MAX_MANA_LEVEL} Mana`;
+    }
+    if (this.mana < this.maxMana - 0.5) {
+      return 'Full Mana';
+    }
+    return null;
   }
 
   public triggerSpecialPower(powerId: SpecialPowerId, targetWorldX?: number): boolean {
@@ -357,13 +387,18 @@ export class CartoonWarsEngine {
 
     const def = SPECIAL_POWER_MAP[powerId];
     if (powerId === 'meteor') {
+      // Ultimate requirement: Max Mana Level (Lv. 8) + Full Mana Bar
+      if (this.getMeteorLockedReason() !== null) {
+        this.targetingMeteor = false;
+        return false;
+      }
       if (targetWorldX === undefined && !this.targetingMeteor) {
-        // Enter aim mode or let second click auto-cast on frontline
         this.targetingMeteor = true;
         return true;
       }
       const strikeX = targetWorldX ?? this.getFrontlineX();
       this.targetingMeteor = false;
+      this.mana = 0; // Drains 100% of the maxed-out mana pool
       this.powerCooldowns.meteor = def.cooldown;
       this.launchMeteorStrike(strikeX);
       return true;
@@ -420,22 +455,22 @@ export class CartoonWarsEngine {
   }
 
   private launchMeteorStrike(centerX: number): void {
-    const clampedX = Math.max(PLAYER_CASTLE_X + 140, Math.min(ENEMY_CASTLE_X - 40, centerX));
-    const dmg = Math.round(130 + this.stage * 22 + (this.progress.bowDamageLevel - 1) * 14);
-    for (let i = 0; i < 5; i += 1) {
-      const offset = (i - 2) * 78 + (Math.random() - 0.5) * 28;
-      const targetX = Math.max(PLAYER_CASTLE_X + 120, Math.min(ENEMY_CASTLE_X, clampedX + offset));
+    const clampedX = Math.max(PLAYER_CASTLE_X + 160, Math.min(BOW_MAX_TARGET_X - 40, centerX));
+    const dmg = Math.round(145 + this.stage * 18 + (this.progress.bowDamageLevel - 1) * 12);
+    for (let i = 0; i < 4; i += 1) {
+      const offset = (i - 1.5) * 86 + (Math.random() - 0.5) * 26;
+      const targetX = Math.max(PLAYER_CASTLE_X + 140, Math.min(BOW_MAX_TARGET_X, clampedX + offset));
       this.projectiles.push({
         uid: this.nextUid++,
         team: 'player',
         kind: 'meteor',
-        x: targetX - 240 - i * 35,
+        x: targetX - 240 - i * 38,
         y: -70 - i * 95,
         vx: 320,
         vy: 640,
         gravity: 220,
         damage: dmg,
-        splashRadius: 115,
+        splashRadius: 112,
         pierceLeft: 1,
         knockback: 115,
         hitUids: [],
@@ -444,9 +479,9 @@ export class CartoonWarsEngine {
         life: 3.5,
       });
     }
-    soundFx.playExplosion(true);
-    this.screenShake = 0.35;
-    this.addFloatingText(clampedX, 200, 'METEOR STRIKE!', '#ea580c', 1.5);
+    soundFx.playMeteorUltimate();
+    this.screenShake = 0.4;
+    this.addFloatingText(clampedX, 195, 'METEOR ULTIMATE!', '#ea580c', 1.55);
   }
 
   private spawnPlayerUnitInternal(unitId: PlayerUnitId, x: number): BattleUnit {
@@ -665,7 +700,7 @@ export class CartoonWarsEngine {
         const boss = this.spawnEnemyUnitInternal(cfg.bossId, ENEMY_CASTLE_X - 95);
         this.screenShake = 0.28;
         this.addFloatingText(boss.x - 40, GROUND_Y - 190, `BOSS: ${boss.name.toUpperCase()}!`, boss.color, 1.5);
-        soundFx.playBattleCry();
+        soundFx.playBossRoar();
       }
     }
 
@@ -874,7 +909,7 @@ export class CartoonWarsEngine {
           radius: 10,
           life: 2.6,
         });
-        soundFx.playMagicCast();
+        soundFx.playMagicCast(false);
       } else if (attacker.defId === 'purple_wizard' || attacker.defId === 'boss_dragon') {
         const dir = -1;
         const isBossFire = attacker.defId === 'boss_dragon';
@@ -896,7 +931,7 @@ export class CartoonWarsEngine {
           radius: isBossFire ? 14 : 8,
           life: 2.8,
         });
-        soundFx.playMagicCast();
+        soundFx.playMagicCast(true);
       }
       return;
     }
@@ -915,8 +950,12 @@ export class CartoonWarsEngine {
         }
       }
       this.spawnExplosionParticles(cx, GROUND_Y - 18, attacker.team === 'player' ? '#64748b' : attacker.color, 12, attacker.splashRadius * 0.65);
-      if (attacker.scale >= 1.5) this.screenShake = Math.max(this.screenShake, 0.16);
-      soundFx.playExplosion(false);
+      if (attacker.scale >= 1.5) {
+        this.screenShake = Math.max(this.screenShake, 0.16);
+        soundFx.playGolemSlam();
+      } else {
+        soundFx.playShieldBash();
+      }
       return;
     }
 
@@ -931,13 +970,21 @@ export class CartoonWarsEngine {
       for (const opp of sorted) {
         this.applyDamageToUnit(opp, finalDmg, attacker.knockback, isCrit);
       }
-      soundFx.playSwordClash();
+      soundFx.playSpearThrust();
       return;
     }
 
     if (primaryTarget) {
       this.applyDamageToUnit(primaryTarget, finalDmg, attacker.knockback, isCrit);
-      soundFx.playSwordClash();
+      if (attacker.defId === 'ninja') {
+        soundFx.playNinjaSlash(isCrit);
+      } else if (attacker.defId === 'shield_knight') {
+        soundFx.playShieldBash();
+      } else if (attacker.defId === 'green_goblin') {
+        soundFx.playSpearThrust();
+      } else {
+        soundFx.playSwordClash();
+      }
     }
   }
 
@@ -1025,8 +1072,9 @@ export class CartoonWarsEngine {
       p.life -= dt;
       if (p.life <= 0) continue;
 
+      // Exact velocity-Verlet integration matches analytical parabola at any dt or 2x speed
       p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      p.y += p.vy * dt + 0.5 * p.gravity * dt * dt;
       p.vy += p.gravity * dt;
 
       // Trail particles for fire/meteor/magic
@@ -1066,7 +1114,7 @@ export class CartoonWarsEngine {
           } else {
             const crit = p.kind === 'arrow_piercing' && Math.random() < 0.22;
             this.applyDamageToUnit(u, crit ? Math.round(p.damage * 1.5) : p.damage, p.knockback, crit);
-            soundFx.playArrowHit();
+            soundFx.playArrowHit(p.kind === 'arrow_piercing' ? 'piercing' : 'standard');
             p.pierceLeft -= 1;
             if (p.pierceLeft <= 0) {
               consumed = true;
@@ -1078,8 +1126,36 @@ export class CartoonWarsEngine {
 
       if (consumed) continue;
 
-      // Check castle collision
+      // Check castle collision (Player turret bow arrows & meteors CANNOT damage the enemy castle!)
       if (p.team === 'player' && p.x >= ENEMY_CASTLE_X - 64 && p.y >= GROUND_Y - 165) {
+        const isCastleBlocked =
+          p.kind === 'arrow_standard' ||
+          p.kind === 'arrow_piercing' ||
+          p.kind === 'arrow_explosive' ||
+          p.kind === 'meteor';
+        if (isCastleBlocked) {
+          if (p.kind === 'meteor') {
+            this.detonateSplash(p);
+          } else {
+            soundFx.playArrowRicochet();
+            for (let i = 0; i < 4; i += 1) {
+              this.particles.push({
+                x: ENEMY_CASTLE_X - 66,
+                y: p.y,
+                vx: -90 - Math.random() * 80,
+                vy: -60 - Math.random() * 80,
+                gravity: 420,
+                size: 3.5,
+                color: '#cbd5e1',
+                alpha: 1,
+                life: 0.28,
+                maxLife: 0.28,
+                shape: 'spark',
+              });
+            }
+          }
+          continue;
+        }
         if (p.splashRadius > 0) this.detonateSplash(p);
         this.damageCastle('enemy', p.damage);
         continue;
@@ -1288,6 +1364,9 @@ export class CartoonWarsEngine {
       }
     }
 
+    const effectiveStage = this.mode === 'endless' ? this.endlessWave : this.stage;
+    const stageMeta = getStageMeta(effectiveStage);
+
     return {
       mode: this.mode,
       stage: this.stage,
@@ -1319,9 +1398,12 @@ export class CartoonWarsEngine {
       bowCooldownRatio: this.bowCooldownMax > 0 ? this.bowCooldown / this.bowCooldownMax : 0,
       powerCooldowns: { ...this.powerCooldowns },
       powerCooldownMax: { ...this.powerCooldownMax },
+      meteorLockedReason: this.getMeteorLockedReason(),
       targetingMeteor: this.targetingMeteor,
       battleCryTimer: this.battleCryTimer,
       freezeWaveTimer: this.freezeWaveTimer,
+      stageName: stageMeta.name,
+      chapterName: stageMeta.chapterName,
       bossActive,
       minimapUnits,
       result: this.result,

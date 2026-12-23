@@ -1,3 +1,4 @@
+import { getStageBackgroundImage } from './backgrounds';
 import {
   ARROW_TYPE_MAP,
   COSMETIC_THEME_MAP,
@@ -57,25 +58,54 @@ export function renderBattleCanvas(
     shakeY = (Math.random() - 0.5) * mag;
   }
 
-  // Sky gradient (screen space)
+  // Sky gradient fallback (screen space)
   const skyGrad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
   skyGrad.addColorStop(0, theme.skyTop);
   skyGrad.addColorStop(1, theme.skyBottom);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  // Subtle sketchbook graph lines in screen space
-  drawSketchbookGrid(ctx, canvasWidth, canvasHeight, theme.paperGrid, engine.cameraX * vp.scale);
+  // Unique Comic-Book Sketched Stage Background with smooth parallax
+  const effectiveStage = engine.mode === 'endless' ? engine.endlessWave : engine.stage;
+  const bgImg = getStageBackgroundImage(effectiveStage);
+  if (bgImg) {
+    const maxCam = Math.max(1, WORLD_WIDTH - vp.viewWorldWidth);
+    const panRatio = Math.max(0, Math.min(1, engine.cameraX / maxCam));
+    // Overscan horizontally by 22% so camera panning produces silky parallax motion across the illustrated scene
+    const aspect = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
+    const drawH = canvasHeight;
+    const drawW = Math.max(canvasWidth * 1.24, drawH * aspect);
+    const overflowX = Math.max(0, drawW - canvasWidth);
+    const dx = -overflowX * panRatio + shakeX * vp.scale * 0.35;
+    ctx.drawImage(bgImg, dx, shakeY * vp.scale * 0.35, drawW, drawH);
+
+    // Subtle theme atmosphere wash when player equips a non-default cosmetic theme
+    if (themeId === 'neon_comic') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    } else if (themeId === 'samurai_ink') {
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    } else if (themeId === 'royal_gold') {
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.12)';
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    }
+  } else {
+    // Subtle sketchbook graph lines while background loads
+    drawSketchbookGrid(ctx, canvasWidth, canvasHeight, theme.paperGrid, engine.cameraX * vp.scale);
+  }
 
   // World transform
   ctx.scale(vp.scale, vp.scale);
   ctx.translate(-engine.cameraX + shakeX, shakeY);
 
-  // Parallax comic clouds & hills
-  drawSkyAndHills(ctx, engine.cameraX, vp.viewWorldWidth, theme, timeSec);
+  // Only draw procedural clouds/hills when stage image is not yet loaded
+  if (!bgImg) {
+    drawSkyAndHills(ctx, engine.cameraX, vp.viewWorldWidth, theme, timeSec);
+  }
 
-  // Ground battlefield strip
-  drawGround(ctx, theme);
+  // Ground battlefield strip (blended cleanly over stage artwork when present)
+  drawGround(ctx, theme, Boolean(bgImg));
 
   // Freeze wave icy tint overlay
   if (engine.freezeWaveTimer > 0) {
@@ -212,31 +242,45 @@ function drawSkyAndHills(
   ctx.restore();
 }
 
-function drawGround(ctx: CanvasRenderingContext2D, theme: CosmeticThemeDef): void {
+function drawGround(ctx: CanvasRenderingContext2D, theme: CosmeticThemeDef, hasStageArt: boolean): void {
   ctx.save();
-  ctx.fillStyle = theme.groundFill;
-  ctx.fillRect(-60, GROUND_Y, WORLD_WIDTH + 120, WORLD_HEIGHT - GROUND_Y + 40);
+  if (hasStageArt) {
+    // Subtle translucent ground wash so illustrated foreground terrain shows through while units stay razor-crisp
+    const g = ctx.createLinearGradient(0, GROUND_Y - 12, 0, WORLD_HEIGHT);
+    g.addColorStop(0, 'rgba(248, 244, 232, 0.25)');
+    g.addColorStop(0.2, 'rgba(27, 29, 36, 0.22)');
+    g.addColorStop(1, 'rgba(27, 29, 36, 0.42)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-60, GROUND_Y, WORLD_WIDTH + 120, WORLD_HEIGHT - GROUND_Y + 40);
+  } else {
+    ctx.fillStyle = theme.groundFill;
+    ctx.fillRect(-60, GROUND_Y, WORLD_WIDTH + 120, WORLD_HEIGHT - GROUND_Y + 40);
+  }
 
   // Bold ink top ground line
   ctx.strokeStyle = theme.groundStroke;
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = hasStageArt ? 3.5 : 4.5;
+  ctx.globalAlpha = hasStageArt ? 0.78 : 1;
   ctx.beginPath();
   ctx.moveTo(-60, GROUND_Y);
   ctx.lineTo(WORLD_WIDTH + 120, GROUND_Y);
   ctx.stroke();
+  ctx.globalAlpha = 1;
 
   // Subtle comic sketch tufts & crosshatch stones along ground
   ctx.lineWidth = 2;
   for (let x = 40; x < WORLD_WIDTH; x += 95) {
-    ctx.beginPath();
-    ctx.moveTo(x, GROUND_Y);
-    ctx.lineTo(x - 6, GROUND_Y - 8);
-    ctx.moveTo(x, GROUND_Y);
-    ctx.lineTo(x + 5, GROUND_Y - 10);
-    ctx.stroke();
+    if (!hasStageArt) {
+      ctx.beginPath();
+      ctx.moveTo(x, GROUND_Y);
+      ctx.lineTo(x - 6, GROUND_Y - 8);
+      ctx.moveTo(x, GROUND_Y);
+      ctx.lineTo(x + 5, GROUND_Y - 10);
+      ctx.stroke();
+    }
 
     // Subtle ground hash marks
-    ctx.globalAlpha = 0.22;
+    ctx.globalAlpha = hasStageArt ? 0.16 : 0.22;
     ctx.beginPath();
     ctx.moveTo(x + 18, GROUND_Y + 18);
     ctx.lineTo(x + 42, GROUND_Y + 18);
@@ -248,7 +292,7 @@ function drawGround(ctx: CanvasRenderingContext2D, theme: CosmeticThemeDef): voi
 
   // Center battlefield marker flag
   const mid = WORLD_WIDTH * 0.5;
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha = 0.45;
   ctx.beginPath();
   ctx.moveTo(mid, GROUND_Y);
   ctx.lineTo(mid, GROUND_Y - 24);
@@ -570,31 +614,34 @@ function drawAimTrajectory(ctx: CanvasRenderingContext2D, engine: CartoonWarsEng
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2;
 
-  for (let i = 1; i <= 18; i += 1) {
-    const t = i * 0.068;
+  const steps = 20;
+  const totalT = Math.max(0.2, engine.aim.flightTime);
+  for (let i = 1; i <= steps; i += 1) {
+    const frac = i / steps;
+    const t = frac * totalT;
     const px = TURRET_X + engine.aim.vx * t;
     const py = TURRET_Y + engine.aim.vy * t + 0.5 * ARROW_GRAVITY * t * t;
     if (py > GROUND_Y + 6) break;
-    const r = Math.max(2.6, 5.2 - i * 0.14);
-    ctx.globalAlpha = Math.max(0.25, 0.95 - i * 0.035);
+    const r = Math.max(2.6, 5.2 - frac * 2.2);
+    ctx.globalAlpha = Math.max(0.32, 0.95 - frac * 0.5);
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  // Target reticle
-  ctx.globalAlpha = 0.85;
+  // Target reticle dead-center on exact landing point
+  ctx.globalAlpha = 0.9;
   ctx.strokeStyle = color;
   ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.arc(engine.aim.targetX, engine.aim.targetY, 16, 0, Math.PI * 2);
+  ctx.arc(engine.aim.targetX, engine.aim.targetY, 15, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(engine.aim.targetX - 22, engine.aim.targetY);
-  ctx.lineTo(engine.aim.targetX + 22, engine.aim.targetY);
-  ctx.moveTo(engine.aim.targetX, engine.aim.targetY - 22);
-  ctx.lineTo(engine.aim.targetX, engine.aim.targetY + 22);
+  ctx.moveTo(engine.aim.targetX - 21, engine.aim.targetY);
+  ctx.lineTo(engine.aim.targetX + 21, engine.aim.targetY);
+  ctx.moveTo(engine.aim.targetX, engine.aim.targetY - 21);
+  ctx.lineTo(engine.aim.targetX, engine.aim.targetY + 21);
   ctx.stroke();
   ctx.restore();
 }

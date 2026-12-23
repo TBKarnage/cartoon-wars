@@ -24,6 +24,8 @@ import {
   LockIcon,
   ManaIcon,
   MeteorIcon,
+  MusicOffIcon,
+  MusicOnIcon,
   PauseIcon,
   PlayIcon,
   ShopIcon,
@@ -38,7 +40,9 @@ interface BattleHudProps {
   hud: BattleHudSnapshot;
   progress: SaveProgress;
   soundEnabled: boolean;
+  musicEnabled: boolean;
   onToggleSound: () => void;
+  onToggleMusic: () => void;
   onTogglePause: () => void;
   onToggleSpeed: () => void;
   onToggleAutoFollow: () => void;
@@ -60,7 +64,9 @@ export const BattleHud: React.FC<BattleHudProps> = ({
   hud,
   progress,
   soundEnabled,
+  musicEnabled,
   onToggleSound,
+  onToggleMusic,
   onTogglePause,
   onToggleSpeed,
   onToggleAutoFollow,
@@ -109,8 +115,9 @@ export const BattleHud: React.FC<BattleHudProps> = ({
           <button type="button" className="comic-btn hub-btn compact" onClick={navigateToHub}>
             ← Hub
           </button>
-          <div className="stage-badge-pill">
-            {hud.mode === 'endless' ? `Endless W${hud.endlessWave}` : `Stage ${hud.stage}`}
+          <div className="stage-badge-pill" title={`${hud.chapterName} — ${hud.stageName}`}>
+            {hud.mode === 'endless' ? `Endless W${hud.endlessWave}` : `Stg ${hud.stage}`}
+            <span className="stage-badge-sub hide-xs"> • {hud.stageName}</span>
           </div>
           <div className="gold-pill compact">
             <CoinIcon size={14} />
@@ -193,8 +200,18 @@ export const BattleHud: React.FC<BattleHudProps> = ({
           <button
             type="button"
             className="comic-btn icon-only-btn compact"
+            onClick={onToggleMusic}
+            aria-label={musicEnabled ? 'Mute Music' : 'Unmute Music'}
+            title={musicEnabled ? 'Music On' : 'Music Off'}
+          >
+            {musicEnabled ? <MusicOnIcon size={16} /> : <MusicOffIcon size={16} />}
+          </button>
+          <button
+            type="button"
+            className="comic-btn icon-only-btn compact"
             onClick={onToggleSound}
             aria-label={soundEnabled ? 'Mute Audio' : 'Unmute Audio'}
+            title={soundEnabled ? 'SFX On' : 'SFX Off'}
           >
             {soundEnabled ? <SoundOnIcon size={16} /> : <SoundOffIcon size={16} />}
           </button>
@@ -359,7 +376,8 @@ export const BattleHud: React.FC<BattleHudProps> = ({
             const cd = hud.powerCooldowns[p.id] ?? 0;
             const cdMax = hud.powerCooldownMax[p.id] ?? p.cooldown;
             const cdPct = cd > 0 ? Math.min(100, (cd / cdMax) * 100) : 0;
-            const ready = cd <= 0 && !hud.result;
+            const meteorLocked = p.id === 'meteor' ? hud.meteorLockedReason : null;
+            const ready = cd <= 0 && !meteorLocked && !hud.result;
             const isTargeting = p.id === 'meteor' && hud.targetingMeteor;
             const Icon = p.id === 'meteor' ? MeteorIcon : p.id === 'freeze' ? FreezeIcon : CryIcon;
 
@@ -367,13 +385,17 @@ export const BattleHud: React.FC<BattleHudProps> = ({
               <button
                 key={p.id}
                 type="button"
-                className={`comic-btn power-btn ${ready ? 'ready' : ''} ${isTargeting ? 'targeting' : ''}`}
+                className={`comic-btn power-btn ${p.isUltimate ? 'ultimate-btn' : ''} ${ready ? 'ready' : ''} ${isTargeting ? 'targeting' : ''}`}
                 disabled={!ready}
                 onClick={() => onTriggerPower(p.id)}
                 title={p.description}
               >
+                {p.isUltimate && <span className="ult-badge">ULT</span>}
                 <Icon size={18} />
                 <span className="power-btn-name">{isTargeting ? 'Aim!' : p.shortName}</span>
+                {meteorLocked && cd <= 0 && (
+                  <span className="ult-req-label">{meteorLocked}</span>
+                )}
                 {cd > 0 && (
                   <div
                     className="radial-cd-overlay"

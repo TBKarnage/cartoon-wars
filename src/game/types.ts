@@ -100,6 +100,7 @@ export interface SpecialPowerDef {
   unlockCost: number;
   cooldown: number; // sec
   color: string;
+  isUltimate?: boolean;
 }
 
 export interface CosmeticThemeDef {
@@ -284,9 +285,12 @@ export interface BattleHudSnapshot {
   bowCooldownRatio: number; // 0 = ready, 1 = just fired
   powerCooldowns: Record<SpecialPowerId, number>;
   powerCooldownMax: Record<SpecialPowerId, number>;
+  meteorLockedReason: string | null;
   targetingMeteor: boolean;
   battleCryTimer: number;
   freezeWaveTimer: number;
+  stageName: string;
+  chapterName: string;
   bossActive: { name: string; hp: number; maxHp: number; color: string } | null;
   minimapUnits: Array<{ x: number; team: 'player' | 'enemy'; isBoss?: boolean }>;
   result: BattleResult | null;

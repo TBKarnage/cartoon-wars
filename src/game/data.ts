@@ -374,12 +374,13 @@ export const ARROW_TYPE_MAP: Record<ArrowTypeId, ArrowTypeDef> = Object.fromEntr
 export const SPECIAL_POWERS: SpecialPowerDef[] = [
   {
     id: 'meteor',
-    name: 'Meteor Strike',
+    name: 'Meteor Strike (Ultimate)',
     shortName: 'Meteor',
-    description: 'Calls a fiery meteor barrage onto the frontline (or tap anywhere to aim!).',
+    description: 'ULTIMATE: Requires Max Mana (Lv. 8) and a full Mana bar. Consumes 100% mana to call a massive meteor barrage!',
     unlockCost: 0,
-    cooldown: 35,
+    cooldown: 60,
     color: '#ea580c',
+    isUltimate: true,
   },
   {
     id: 'freeze',
@@ -615,5 +616,58 @@ export function getStageConfig(stage: number, difficulty: DifficultyId): StageWa
     pool,
     bossId,
     stageBonusGold,
+  };
+}
+
+export interface StageMeta {
+  stage: number;
+  name: string;
+  chapterName: string;
+  musicGenre: 'meadow' | 'canyon' | 'frost' | 'volcano';
+  bgPath: string;
+}
+
+const STAGE_NAMES: string[] = [
+  'Sunny Meadow',
+  'Windmill Valley',
+  'Stone Bridge Crossing',
+  'Autumn Maple Woods',
+  'Stormy Ridge (Boss)',
+  'Red Rock Mesa',
+  'Bandit Canyon Gorge',
+  'Golden Oasis Dunes',
+  'Sunset Badlands',
+  "Dragon's Canyon Rim (Boss)",
+  'Pine Snowfields',
+  'Frozen Glacial Pass',
+  'Ancient Stone Ruins',
+  'Moonlit Ruin Keep',
+  'Aurora Summit (Boss)',
+  'Ashen Foothills',
+  'Crimson Magma Gorge',
+  'Iron Foundry Canyon',
+  'Cloudtop Sky Citadel',
+  'Prismatic Storm Abyss (Boss)',
+];
+
+export function getStageMeta(stage: number): StageMeta {
+  const s = ((Math.max(1, stage) - 1) % MAX_CAMPAIGN_STAGE) + 1;
+  const chapterName =
+    s <= 5
+      ? 'Sketchbook Meadows'
+      : s <= 10
+        ? 'Canyon Outlands'
+        : s <= 15
+          ? 'Frostpeak & Ruins'
+          : 'Volcanic & Sky Spire';
+  const musicGenre: StageMeta['musicGenre'] =
+    s <= 5 ? 'meadow' : s <= 10 ? 'canyon' : s <= 15 ? 'frost' : 'volcano';
+  const padded = String(s).padStart(2, '0');
+  return {
+    stage: s,
+    name: STAGE_NAMES[s - 1] ?? `Stage ${s}`,
+    chapterName,
+    musicGenre,
+    bgPath: `./backgrounds/stage-${padded}.webp`,
   };
 }

@@ -7,32 +7,36 @@
   </defs>
   <rect width="512" height="512" rx="96" fill="url(#sky)"/>
   <rect x="18" y="18" width="476" height="476" rx="82" fill="none" stroke="#1b1d24" stroke-width="18"/>
+  <!-- Crisp comic clouds -->
+  <path d="M96 122 C86 98 118 82 136 96 C148 74 186 84 186 106 C204 108 202 128 182 128 L100 128 Z" fill="#ffffff" stroke="#1b1d24" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M312 104 C304 84 332 70 348 82 C360 64 392 72 392 92 C408 94 406 110 388 110 L316 110 Z" fill="#ffffff" stroke="#1b1d24" stroke-width="9" stroke-linejoin="round"/>
   <!-- Ground -->
-  <path d="M24 388 Q256 368 488 388 L488 430 Q488 488 430 488 L82 488 Q24 488 24 430 Z" fill="#1b1d24"/>
-  <!-- Left B&W Castle -->
-  <path d="M58 388 L58 210 L82 210 L82 238 L106 238 L106 210 L132 210 L132 238 L154 238 L154 210 L178 210 L178 388 Z" fill="#ffffff" stroke="#1b1d24" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M98 388 L98 318 Q118 294 138 318 L138 388 Z" fill="#1b1d24"/>
+  <path d="M24 388 Q256 364 488 388 L488 430 Q488 488 430 488 L82 488 Q24 488 24 430 Z" fill="#1b1d24"/>
+  <!-- Left B&W Castle (enlarged & centered cleanly) -->
+  <path d="M54 388 L54 182 L82 182 L82 214 L110 214 L110 182 L138 182 L138 214 L164 214 L164 182 L192 182 L192 388 Z" fill="#ffffff" stroke="#1b1d24" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M98 388 L98 306 Q123 278 148 306 L148 388 Z" fill="#1b1d24"/>
+  <!-- Castle Flag -->
+  <line x1="76" y1="182" x2="76" y2="128" stroke="#1b1d24" stroke-width="10" stroke-linecap="round"/>
+  <path d="M76 130 L134 146 L76 164 Z" fill="#1b1d24" stroke="#1b1d24" stroke-width="6" stroke-linejoin="round"/>
   <!-- Stick Hero -->
-  <circle cx="225" cy="272" r="24" fill="#ffffff" stroke="#1b1d24" stroke-width="12"/>
-  <line x1="225" y1="296" x2="225" y2="352" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
-  <line x1="225" y1="312" x2="266" y2="294" stroke="#1b1d24" stroke-width="11" stroke-linecap="round"/>
-  <line x1="225" y1="316" x2="195" y2="334" stroke="#1b1d24" stroke-width="11" stroke-linecap="round"/>
-  <line x1="225" y1="350" x2="205" y2="386" stroke="#1b1d24" stroke-width="11" stroke-linecap="round"/>
-  <line x1="225" y1="350" x2="246" y2="386" stroke="#1b1d24" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="242" cy="246" r="28" fill="#ffffff" stroke="#1b1d24" stroke-width="13"/>
+  <line x1="242" y1="274" x2="242" y2="342" stroke="#1b1d24" stroke-width="13" stroke-linecap="round"/>
+  <line x1="242" y1="292" x2="288" y2="272" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
+  <line x1="242" y1="298" x2="206" y2="320" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
+  <line x1="242" y1="340" x2="218" y2="386" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
+  <line x1="242" y1="340" x2="266" y2="386" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
   <!-- Hero Sword -->
-  <line x1="264" y1="294" x2="318" y2="232" stroke="#1b1d24" stroke-width="12" stroke-linecap="round"/>
-  <line x1="256" y1="276" x2="282" y2="300" stroke="#1b1d24" stroke-width="10" stroke-linecap="round"/>
+  <line x1="286" y1="272" x2="346" y2="202" stroke="#1b1d24" stroke-width="13" stroke-linecap="round"/>
+  <line x1="276" y1="252" x2="306" y2="278" stroke="#1b1d24" stroke-width="11" stroke-linecap="round"/>
   <!-- Color Enemy Stick -->
-  <circle cx="378" cy="274" r="24" fill="#ef4444" stroke="#1b1d24" stroke-width="12"/>
-  <line x1="378" y1="298" x2="378" y2="352" stroke="#ef4444" stroke-width="12" stroke-linecap="round"/>
-  <line x1="378" y1="312" x2="336" y2="296" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/>
-  <line x1="378" y1="350" x2="356" y2="386" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/>
-  <line x1="378" y1="350" x2="400" y2="386" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="404" cy="248" r="28" fill="#ef4444" stroke="#1b1d24" stroke-width="13"/>
+  <line x1="404" y1="276" x2="404" y2="342" stroke="#ef4444" stroke-width="13" stroke-linecap="round"/>
+  <line x1="404" y1="292" x2="358" y2="274" stroke="#ef4444" stroke-width="12" stroke-linecap="round"/>
+  <line x1="404" y1="298" x2="438" y2="320" stroke="#ef4444" stroke-width="12" stroke-linecap="round"/>
+  <line x1="404" y1="340" x2="380" y2="386" stroke="#ef4444" stroke-width="12" stroke-linecap="round"/>
+  <line x1="404" y1="340" x2="428" y2="386" stroke="#ef4444" stroke-width="12" stroke-linecap="round"/>
   <!-- Enemy Spear -->
-  <line x1="340" y1="296" x2="286" y2="236" stroke="#f59e0b" stroke-width="11" stroke-linecap="round"/>
+  <line x1="362" y1="274" x2="302" y2="208" stroke="#f59e0b" stroke-width="12" stroke-linecap="round"/>
   <!-- Clash Spark -->
-  <path d="M298 202 L308 228 L334 222 L314 242 L332 264 L305 256 L294 282 L288 254 L262 256 L282 238 L268 214 L292 226 Z" fill="#facc15" stroke="#1b1d24" stroke-width="7" stroke-linejoin="round"/>
-  <!-- Banner -->
-  <rect x="64" y="54" width="384" height="84" rx="22" fill="#1b1d24"/>
-  <text x="256" y="110" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-size="44" font-weight="900" fill="#ffffff" letter-spacing="2">CARTOON WARS</text>
+  <path d="M324 166 L336 196 L368 188 L344 214 L366 240 L334 230 L320 262 L312 228 L280 232 L304 208 L288 180 L316 194 Z" fill="#facc15" stroke="#1b1d24" stroke-width="8" stroke-linejoin="round"/>
 </svg>

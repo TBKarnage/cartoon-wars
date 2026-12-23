@@ -10,6 +10,8 @@ import {
   GearIcon,
   LockIcon,
   MicIcon,
+  MusicOffIcon,
+  MusicOnIcon,
   SoundOffIcon,
   SoundOnIcon,
 } from './Icons';
@@ -250,8 +252,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="settings-section-stack">
               <div className="settings-box row-between">
                 <div>
-                  <strong>Sound Effects</strong>
-                  <div className="settings-hint">Procedural bows, sword clashes, explosions, and fanfares.</div>
+                  <strong>Sound Effects (SFX)</strong>
+                  <div className="settings-hint">Custom bows, sword clashes, ninja crits, golem slams, and fanfares.</div>
                 </div>
                 <button
                   type="button"
@@ -259,7 +261,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
                 >
                   {settings.soundEnabled ? <SoundOnIcon size={16} /> : <SoundOffIcon size={16} />}
-                  <span>{settings.soundEnabled ? 'Sound On' : 'Sound Off'}</span>
+                  <span>{settings.soundEnabled ? 'SFX On' : 'SFX Off'}</span>
+                </button>
+              </div>
+
+              <div className="settings-box row-between">
+                <div>
+                  <strong>Background Music (BGM)</strong>
+                  <div className="settings-hint">4 chapter genres (Meadow, Canyon, Frostpeak, Volcanic) + Boss music!</div>
+                </div>
+                <button
+                  type="button"
+                  className={`comic-btn ${settings.musicEnabled ? 'primary-btn' : ''}`}
+                  onClick={() => onUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+                >
+                  {settings.musicEnabled ? <MusicOnIcon size={16} /> : <MusicOffIcon size={16} />}
+                  <span>{settings.musicEnabled ? 'Music On' : 'Music Off'}</span>
+                </button>
+              </div>
+
+              <div className="settings-box row-between">
+                <div>
+                  <strong>Quick Mute All</strong>
+                  <div className="settings-hint">Silence or restore both music and sound effects together.</div>
+                </div>
+                <button
+                  type="button"
+                  className="comic-btn"
+                  onClick={() => {
+                    const anyOn = settings.soundEnabled || settings.musicEnabled;
+                    onUpdateSettings({ soundEnabled: !anyOn, musicEnabled: !anyOn });
+                  }}
+                >
+                  {settings.soundEnabled || settings.musicEnabled ? 'Mute All' : 'Unmute All'}
                 </button>
               </div>
 
@@ -327,9 +361,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="guide-card">
                 <h3>Goal of the Game</h3>
                 <p>
-                  Lead the <strong>Black-and-White Tribe</strong> on the left castle against the vibrant{' '}
-                  <strong>Color Tribe</strong> on the right! Knock down the enemy castle to clear each stage (Stages 1–20,
-                  with giant Bosses every 5th stage) or see how many waves you can survive in <strong>Endless Mode</strong>.
+                  Lead the <strong>Black-and-White Tribe</strong> across <strong>20 unique comic-book stages</strong> (4
+                  chapters with distinct music genres and giant Bosses every 5th stage) or survive waves in{' '}
+                  <strong>Endless Mode</strong>! Only your marching stick heroes can smash the Enemy Castle.
                 </p>
               </div>
 
@@ -337,8 +371,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3>Controls (iPad, Phone &amp; Desktop)</h3>
                 <ul>
                   <li>
-                    <strong>Castle Bow Turret:</strong> Tap and drag on the battlefield to aim the dotted arrow arc, then
-                    release to shoot! On desktop you can also aim with your mouse and click or press <code>Space</code>.
+                    <strong>Castle Bow Turret:</strong> Tap and drag on the battlefield to aim the dotted arrow arc directly
+                    onto the crosshair, then release to shoot! Bow arrows defend against enemy troops and bounce harmlessly
+                    off the enemy castle walls.
                   </li>
                   <li>
                     <strong>Camera Panning:</strong> Drag or tap the <strong>Mini-map</strong> at the top, tap the left/right
@@ -352,19 +387,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="guide-card">
-                <h3>Mana, Upgrades &amp; Powers</h3>
+                <h3>Mana, Upgrades &amp; Meteor Ultimate</h3>
                 <ul>
                   <li>
-                    <strong>Mana Upgrade (Bottom-Left):</strong> Upgrade your Mana Level up to Lv.8 during a match to gain faster
-                    mana regeneration and a bigger mana pool for high-tier units like the Giant Mech!
+                    <strong>Mana Upgrade (Bottom-Left):</strong> Upgrade your Mana Level up to Lv. 8 during a match for faster
+                    mana regen and a larger pool.
                   </li>
                   <li>
-                    <strong>Arrow Types:</strong> Unlock <em>Piercing Bolts</em> (hit 3 foes) and <em>Fire Arrows</em> (explosive
-                    splash) in the Shop, then switch between them mid-battle.
+                    <strong>Meteor Strike (ULTIMATE):</strong> Unlocked once you reach <strong>Max Mana Level (Lv. 8)</strong>{' '}
+                    and fill your Mana bar to <strong>100%</strong>. Casting drains your full mana bar for a devastating meteor
+                    barrage!
                   </li>
                   <li>
-                    <strong>Special Powers:</strong> Tap <strong>Meteor Strike</strong> then tap anywhere on the ground to rain
-                    fireballs. Unlock <strong>Freeze Wave</strong> and <strong>Battle Cry</strong> in the Shop!
+                    <strong>Tactical Powers &amp; Arrows:</strong> Unlock <em>Piercing Bolts</em>, <em>Fire Arrows</em>,{' '}
+                    <em>Freeze Wave</em>, and <em>Battle Cry</em> in the Upgrade Shop.
                   </li>
                 </ul>
               </div>
@@ -374,7 +410,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <ul>
                   <li>Put <strong>Shield Knights</strong> in front to soak hits while <strong>Archers</strong> and <strong>Mages</strong> deal safe damage behind them.</li>
                   <li>Snipe <strong>Orange Bombers</strong> with your castle bow before they reach your frontline!</li>
-                  <li>Upgrade Mana Level early in tough stages so you can summon stronger units quickly.</li>
+                  <li>Upgrade Mana Level early in tough stages to summon Giant Mechs or charge the Meteor Ultimate.</li>
                 </ul>
               </div>
             </div>

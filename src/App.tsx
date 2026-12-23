@@ -4,7 +4,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { UpgradeShop } from './components/UpgradeShop';
 import type { AppSettings } from './config/appDefaults';
-import { soundFx } from './game/audio';
+import { getGenreForStage, soundFx } from './game/audio';
+import { preloadStageBackground } from './game/backgrounds';
 import {
   ARROW_TYPE_MAP,
   COSMETIC_THEME_MAP,
@@ -90,16 +91,39 @@ export const App: React.FC = () => {
 
   const [hud, setHud] = useState<BattleHudSnapshot>(() => engineRef.current!.getHudSnapshot());
 
-  // Sync audio enabled & progress ref
+  // Sync audio & music enabled
   useEffect(() => {
     soundFx.setEnabled(settings.soundEnabled);
+    soundFx.setMusicEnabled(settings.musicEnabled);
     saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
     saveProgress(progress);
     engineRef.current?.updateProgressRef(progress);
-  }, [progress]);
+    preloadStageBackground(progress.selectedStage);
+    preloadStageBackground(Math.min(MAX_CAMPAIGN_STAGE, progress.selectedStage + 1));
+    if (screen !== 'battle' && engineRef.current) {
+      engineRef.current.stage = progress.selectedStage;
+    }
+  }, [progress, screen]);
+
+  // Dynamic multi-genre background music controller
+  const effectiveBattleStage = hud.mode === 'endless' ? hud.endlessWave : hud.stage;
+  const hasBossActive = Boolean(hud.bossActive);
+  useEffect(() => {
+    if (screen !== 'battle') {
+      soundFx.setMusicGenre('title');
+    } else if (hasBossActive) {
+      soundFx.setMusicGenre('boss');
+    } else {
+      soundFx.setMusicGenre(getGenreForStage(effectiveBattleStage));
+    }
+    if (screen === 'battle') {
+      preloadStageBackground(effectiveBattleStage);
+      preloadStageBackground(effectiveBattleStage + 1);
+    }
+  }, [screen, effectiveBattleStage, hasBossActive]);
 
   // Unlock Web Audio on first user interaction
   useEffect(() => {
@@ -459,6 +483,10 @@ export const App: React.FC = () => {
         <TitleScreen
           progress={progress}
           unlockAllStages={settings.unlockAllStages}
+          soundEnabled={settings.soundEnabled}
+          musicEnabled={settings.musicEnabled}
+          onToggleSound={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+          onToggleMusic={() => setSettings((s) => ({ ...s, musicEnabled: !s.musicEnabled }))}
           onSelectDifficulty={(diff: DifficultyId) => setProgress((p) => ({ ...p, difficulty: diff }))}
           onSelectStage={(stage: number) => setProgress((p) => ({ ...p, selectedStage: stage }))}
           onStartBattle={startBattle}
@@ -492,7 +520,9 @@ export const App: React.FC = () => {
           hud={hud}
           progress={progress}
           soundEnabled={settings.soundEnabled}
+          musicEnabled={settings.musicEnabled}
           onToggleSound={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+          onToggleMusic={() => setSettings((s) => ({ ...s, musicEnabled: !s.musicEnabled }))}
           onTogglePause={() => {
             engineRef.current?.togglePause();
             if (engineRef.current) setHud(engineRef.current.getHudSnapshot());
