@@ -21,15 +21,22 @@ export interface RenderViewport {
 }
 
 export function computeViewport(canvasWidth: number, canvasHeight: number): RenderViewport {
-  const scale = canvasHeight / WORLD_HEIGHT;
-  const viewWorldWidth = Math.min(WORLD_WIDTH, canvasWidth / Math.max(0.01, scale));
+  const safeW = Math.max(1, canvasWidth);
+  const safeH = Math.max(1, canvasHeight);
+  // Fill viewport height normally; once wider than the full castle-to-castle world, scale uniformly
+  // so both castles stay pinned to the edges and the background never stretches past its full span.
+  const scaleByHeight = safeH / WORLD_HEIGHT;
+  const scaleByWidth = safeW / WORLD_WIDTH;
+  const scale = Math.max(scaleByHeight, scaleByWidth);
+  const viewWorldWidth = Math.min(WORLD_WIDTH, safeW / Math.max(0.01, scale));
+  const offsetY = safeH - WORLD_HEIGHT * scale;
   return {
     scale,
     offsetX: 0,
-    offsetY: 0,
+    offsetY,
     viewWorldWidth,
-    canvasWidth,
-    canvasHeight,
+    canvasWidth: safeW,
+    canvasHeight: safeH,
   };
 }
 
@@ -65,42 +72,36 @@ export function renderBattleCanvas(
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  // Unique Comic-Book Sketched Stage Background with smooth parallax
   const effectiveStage = engine.mode === 'endless' ? engine.endlessWave : engine.stage;
   const bgImg = getStageBackgroundImage(effectiveStage);
-  if (bgImg) {
-    const maxCam = Math.max(1, WORLD_WIDTH - vp.viewWorldWidth);
-    const panRatio = Math.max(0, Math.min(1, engine.cameraX / maxCam));
-    // Overscan horizontally by 22% so camera panning produces silky parallax motion across the illustrated scene
-    const aspect = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
-    const drawH = canvasHeight;
-    const drawW = Math.max(canvasWidth * 1.24, drawH * aspect);
-    const overflowX = Math.max(0, drawW - canvasWidth);
-    const dx = -overflowX * panRatio + shakeX * vp.scale * 0.35;
-    ctx.drawImage(bgImg, dx, shakeY * vp.scale * 0.35, drawW, drawH);
-
-    // Subtle theme atmosphere wash when player equips a non-default cosmetic theme
-    if (themeId === 'neon_comic') {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    } else if (themeId === 'samurai_ink') {
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    } else if (themeId === 'royal_gold') {
-      ctx.fillStyle = 'rgba(254, 249, 195, 0.12)';
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    }
-  } else {
+  if (!bgImg) {
     // Subtle sketchbook graph lines while background loads
     drawSketchbookGrid(ctx, canvasWidth, canvasHeight, theme.paperGrid, engine.cameraX * vp.scale);
   }
 
   // World transform
+  ctx.translate(vp.offsetX, vp.offsetY);
   ctx.scale(vp.scale, vp.scale);
   ctx.translate(-engine.cameraX + shakeX, shakeY);
 
-  // Only draw procedural clouds/hills when stage image is not yet loaded
-  if (!bgImg) {
+  // Unique Comic-Book Sketched Stage Background anchored to the full castle-to-castle battlefield span
+  if (bgImg) {
+    const bleed = 28;
+    ctx.drawImage(bgImg, -bleed, -bleed, WORLD_WIDTH + bleed * 2, WORLD_HEIGHT + bleed * 2);
+
+    // Subtle theme atmosphere wash when player equips a non-default cosmetic theme
+    if (themeId === 'neon_comic') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(-bleed, -bleed, WORLD_WIDTH + bleed * 2, WORLD_HEIGHT + bleed * 2);
+    } else if (themeId === 'samurai_ink') {
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
+      ctx.fillRect(-bleed, -bleed, WORLD_WIDTH + bleed * 2, WORLD_HEIGHT + bleed * 2);
+    } else if (themeId === 'royal_gold') {
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.12)';
+      ctx.fillRect(-bleed, -bleed, WORLD_WIDTH + bleed * 2, WORLD_HEIGHT + bleed * 2);
+    }
+  } else {
+    // Only draw procedural clouds/hills when stage image is not yet loaded
     drawSkyAndHills(ctx, engine.cameraX, vp.viewWorldWidth, theme, timeSec);
   }
 
@@ -110,12 +111,22 @@ export function renderBattleCanvas(
   // Freeze wave icy tint overlay
   if (engine.freezeWaveTimer > 0) {
     ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(0.16, engine.freezeWaveTimer * 0.05)})`;
-    ctx.fillRect(engine.cameraX - 40, 0, vp.viewWorldWidth + 80, WORLD_HEIGHT);
+    ctx.fillRect(engine.cameraX - 40, -40, vp.viewWorldWidth + 80, WORLD_HEIGHT + 80);
+  }
+
+  // Chrono Overdrive violet/cyan speed-line aura
+  if (engine.timeWarpTimer > 0) {
+    drawTimeWarpAura(ctx, engine.cameraX, vp.viewWorldWidth, engine.timeWarpTimer, timeSec);
   }
 
   // Castles
   drawPlayerCastle(ctx, engine, theme, timeSec);
   drawEnemyCastle(ctx, engine, timeSec);
+
+  // Divine Aegis protective dome around Player Castle
+  if (engine.aegisTimer > 0) {
+    drawAegisCastleDome(ctx, engine.aegisTimer, timeSec);
+  }
 
   // Meteor targeting zone indicator
   if (engine.targetingMeteor && meteorHoverWorldX !== null) {
@@ -132,12 +143,20 @@ export function renderBattleCanvas(
   for (const unit of sortedUnits) {
     if (unit.x < engine.cameraX - 180 || unit.x > engine.cameraX + vp.viewWorldWidth + 180) continue;
     drawBattleUnit(ctx, unit, theme, engine.battleCryTimer > 0, timeSec);
+    if (unit.team === 'player' && !unit.dying && engine.aegisTimer > 0) {
+      drawUnitAegisBubble(ctx, unit, timeSec);
+    }
   }
 
   // Projectiles
   for (const p of engine.projectiles) {
     if (p.x < engine.cameraX - 140 || p.x > engine.cameraX + vp.viewWorldWidth + 140) continue;
     drawProjectile(ctx, p);
+  }
+
+  // Chain Lightning bolts & sky flash
+  if (engine.lightningBolts.length > 0 || engine.lightningFlash > 0) {
+    drawLightningEffects(ctx, engine);
   }
 
   // Particles
@@ -148,6 +167,98 @@ export function renderBattleCanvas(
 
   ctx.restore();
   return vp;
+}
+
+function drawTimeWarpAura(
+  ctx: CanvasRenderingContext2D,
+  cameraX: number,
+  viewW: number,
+  timer: number,
+  timeSec: number,
+): void {
+  ctx.save();
+  const alpha = Math.min(0.14, timer * 0.04);
+  ctx.fillStyle = `rgba(139, 92, 246, ${alpha})`;
+  ctx.fillRect(cameraX - 40, -40, viewW + 80, WORLD_HEIGHT + 80);
+
+  // Crisp comic horizontal haste lines
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 8; i += 1) {
+    const y = 110 + i * 68;
+    const x = cameraX + ((timeSec * 920 + i * 270) % (viewW + 240)) - 120;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 95, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAegisCastleDome(ctx: CanvasRenderingContext2D, timer: number, timeSec: number): void {
+  ctx.save();
+  const pulse = 1 + Math.sin(timeSec * 7) * 0.025;
+  const alpha = Math.min(1, timer * 0.5);
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.arc(PLAYER_CASTLE_X + 10, GROUND_Y + 6, 152 * pulse, Math.PI, 0, false);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#10b981';
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fde047';
+  ctx.setLineDash([10, 8]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawUnitAegisBubble(ctx: CanvasRenderingContext2D, unit: BattleUnit, timeSec: number): void {
+  ctx.save();
+  const r = 34 * unit.scale + Math.sin(timeSec * 8 + unit.uid) * 1.5;
+  ctx.beginPath();
+  ctx.arc(unit.x, unit.y - 30 * unit.scale, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.78)';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLightningEffects(ctx: CanvasRenderingContext2D, engine: CartoonWarsEngine): void {
+  ctx.save();
+  if (engine.lightningFlash > 0) {
+    ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.32, engine.lightningFlash * 1.15)})`;
+    ctx.fillRect(engine.cameraX - 40, -40, engine.viewportWorldWidth + 80, WORLD_HEIGHT + 80);
+  }
+  for (const bolt of engine.lightningBolts) {
+    const alpha = Math.max(0, bolt.life / bolt.maxLife);
+    ctx.globalAlpha = alpha;
+    // Outer dark comic ink stroke
+    ctx.beginPath();
+    bolt.points.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    });
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1b1d24';
+    ctx.lineWidth = 11;
+    ctx.stroke();
+
+    // Bright yellow glow
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+
+    // Crisp white electric core
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawSketchbookGrid(

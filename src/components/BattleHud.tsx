@@ -3,7 +3,9 @@ import {
   ARROW_TYPES,
   MAX_CAMPAIGN_STAGE,
   PLAYER_UNITS,
+  PLAYER_UNIT_MAP,
   SPECIAL_POWERS,
+  SPECIAL_POWER_MAP,
 } from '../game/data';
 import type {
   ArrowTypeId,
@@ -13,6 +15,7 @@ import type {
   SpecialPowerId,
 } from '../game/types';
 import {
+  AegisIcon,
   ArrowIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -21,6 +24,7 @@ import {
   CryIcon,
   FreezeIcon,
   GearIcon,
+  LightningIcon,
   LockIcon,
   ManaIcon,
   MeteorIcon,
@@ -31,8 +35,11 @@ import {
   ShopIcon,
   SoundOffIcon,
   SoundOnIcon,
+  SparkStarIcon,
   TargetIcon,
+  TimeWarpIcon,
 } from './Icons';
+import { formatMatchDuration } from './MatchHistoryScreen';
 import { navigateToHub } from './TitleScreen';
 import { UnitMiniIcon } from './UnitMiniIcon';
 
@@ -53,11 +60,29 @@ interface BattleHudProps {
   onSelectArrow: (id: ArrowTypeId) => void;
   onTriggerPower: (id: SpecialPowerId) => void;
   onCancelMeteor: () => void;
+  onDismissSecretUnlock: () => void;
   onOpenSettings: () => void;
   onRetry: () => void;
   onNextStage: () => void;
   onOpenShop: () => void;
   onReturnTitle: () => void;
+}
+
+function getHudPowerIcon(id: SpecialPowerId) {
+  switch (id) {
+    case 'meteor':
+      return MeteorIcon;
+    case 'freeze':
+      return FreezeIcon;
+    case 'battle_cry':
+      return CryIcon;
+    case 'lightning_storm':
+      return LightningIcon;
+    case 'time_warp':
+      return TimeWarpIcon;
+    case 'titan_aegis':
+      return AegisIcon;
+  }
 }
 
 export const BattleHud: React.FC<BattleHudProps> = ({
@@ -77,6 +102,7 @@ export const BattleHud: React.FC<BattleHudProps> = ({
   onSelectArrow,
   onTriggerPower,
   onCancelMeteor,
+  onDismissSecretUnlock,
   onOpenSettings,
   onRetry,
   onNextStage,
@@ -106,6 +132,23 @@ export const BattleHud: React.FC<BattleHudProps> = ({
 
   const camLeftPct = (hud.cameraX / hud.worldWidth) * 100;
   const camWidthPct = Math.min(100, (hud.viewportWorldWidth / hud.worldWidth) * 100);
+
+  const resultStats = hud.result?.stats;
+  const resultAccuracy =
+    resultStats && resultStats.arrowsFired > 0
+      ? Math.round((resultStats.arrowHits / resultStats.arrowsFired) * 100)
+      : null;
+  const resultProducedUnits = resultStats
+    ? PLAYER_UNITS.map((u) => ({
+        id: u.id,
+        count: resultStats.unitsProducedByType[u.id] ?? 0,
+      })).filter((entry) => entry.count > 0)
+    : [];
+  const resultUsedPowers = resultStats
+    ? (Object.entries(resultStats.powersUsedByType) as Array<[SpecialPowerId, number]>).filter(
+        ([, count]) => count > 0,
+      )
+    : [];
 
   return (
     <div className="battle-hud-layer" aria-label="Battle HUD">
@@ -379,18 +422,19 @@ export const BattleHud: React.FC<BattleHudProps> = ({
             const meteorLocked = p.id === 'meteor' ? hud.meteorLockedReason : null;
             const ready = cd <= 0 && !meteorLocked && !hud.result;
             const isTargeting = p.id === 'meteor' && hud.targetingMeteor;
-            const Icon = p.id === 'meteor' ? MeteorIcon : p.id === 'freeze' ? FreezeIcon : CryIcon;
+            const Icon = getHudPowerIcon(p.id);
 
             return (
               <button
                 key={p.id}
                 type="button"
-                className={`comic-btn power-btn ${p.isUltimate ? 'ultimate-btn' : ''} ${ready ? 'ready' : ''} ${isTargeting ? 'targeting' : ''}`}
+                className={`comic-btn power-btn ${p.isUltimate ? 'ultimate-btn' : ''} ${p.secretOnly ? 'secret-power-btn' : ''} ${ready ? 'ready' : ''} ${isTargeting ? 'targeting' : ''}`}
                 disabled={!ready}
                 onClick={() => onTriggerPower(p.id)}
                 title={p.description}
               >
-                {p.isUltimate && <span className="ult-badge">ULT</span>}
+                {p.manaCost && <span className="ult-badge">{p.manaCost}M</span>}
+                {p.secretOnly && <span className="ult-badge secret">★</span>}
                 <Icon size={18} />
                 <span className="power-btn-name">{isTargeting ? 'Aim!' : p.shortName}</span>
                 {meteorLocked && cd <= 0 && (
@@ -412,8 +456,36 @@ export const BattleHud: React.FC<BattleHudProps> = ({
         </div>
       </div>
 
+      {/* Secret Wave 100 Accomplishment Popup */}
+      {hud.secretUnlockPopupOpen && !hud.result && (
+        <div className="battle-modal-backdrop" role="dialog" aria-modal="true" aria-label="Secret Unlocked">
+          <div className="comic-modal-card secret-unlock-card">
+            <div className="secret-unlock-badge">
+              <SparkStarIcon size={18} />
+              <span>SECRET ACCOMPLISHMENT!</span>
+              <SparkStarIcon size={18} />
+            </div>
+            <h2>Wave 100 Conquered!</h2>
+            <p className="modal-sub">
+              You completed Wave 100 in Endless Mode! A brand-new secret section —{' '}
+              <strong>Overdrive Vault</strong> — has been unlocked in the <strong>Upgrade Shop</strong>!
+            </p>
+            <div className="secret-unlock-highlights">
+              <div>★ All Lv. 15 upgrades can now be pushed to <strong>Lv. 30</strong></div>
+              <div>★ <strong>3 New Legendary Skills</strong> unlocked inside the Vault</div>
+              <div>★ Visit the Upgrade Shop anytime to reveal it!</div>
+            </div>
+            <div className="modal-btn-stack">
+              <button type="button" className="comic-btn accent-btn" onClick={onDismissSecretUnlock}>
+                <PlayIcon size={16} /> Continue Endless Run
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Pause Overlay */}
-      {hud.paused && !hud.result && (
+      {hud.paused && !hud.secretUnlockPopupOpen && !hud.result && (
         <div className="battle-modal-backdrop">
           <div className="comic-modal-card">
             <h2>Battle Paused</h2>
@@ -454,38 +526,107 @@ export const BattleHud: React.FC<BattleHudProps> = ({
 
             <div className="result-stats-box">
               <div className="result-row">
-                <span>Color Tribe Defeated</span>
-                <strong>{hud.result.kills}</strong>
+                <span>Battle Time</span>
+                <strong>{formatMatchDuration(hud.result.elapsedSec)}</strong>
               </div>
               <div className="result-row">
-                <span>Battle Time</span>
-                <strong>{Math.round(hud.result.elapsedSec)}s</strong>
+                <span>Enemy Kill Gold</span>
+                <strong>+{hud.result.killGold.toLocaleString()}g</strong>
               </div>
               {hud.result.stageBonus > 0 && (
                 <div className="result-row">
                   <span>{hud.result.mode === 'endless' ? 'Wave Bonus' : 'Stage Clear Bonus'}</span>
-                  <strong>+{hud.result.stageBonus}g</strong>
+                  <strong>+{hud.result.stageBonus.toLocaleString()}g</strong>
                 </div>
               )}
               {hud.result.hpBonus > 0 && (
                 <div className="result-row">
                   <span>Castle HP Bonus</span>
-                  <strong>+{hud.result.hpBonus}g</strong>
+                  <strong>+{hud.result.hpBonus.toLocaleString()}g</strong>
                 </div>
               )}
               {hud.result.timeBonus > 0 && (
                 <div className="result-row">
                   <span>Speed Bonus</span>
-                  <strong>+{hud.result.timeBonus}g</strong>
+                  <strong>+{hud.result.timeBonus.toLocaleString()}g</strong>
                 </div>
               )}
               <div className="result-row total">
                 <span>Total Gold Earned</span>
                 <strong className="gold-inline">
-                  <CoinIcon size={16} /> +{hud.result.goldEarned}
+                  <CoinIcon size={16} /> +{hud.result.goldEarned.toLocaleString()}
                 </strong>
               </div>
             </div>
+
+            {resultStats && (
+              <div className="result-match-stats">
+                <div className="result-stats-heading">Match Statistics</div>
+                <div className="result-mini-grid">
+                  <div className="result-mini-stat">
+                    <span>Units Produced</span>
+                    <strong>{resultStats.unitsProduced}</strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Units Lost</span>
+                    <strong>{resultStats.unitsLost}</strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Foes Defeated</span>
+                    <strong>
+                      {resultStats.enemiesDefeated}
+                      {resultStats.bossesDefeated > 0 ? ` (${resultStats.bossesDefeated} Boss)` : ''}
+                    </strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Damage Dealt</span>
+                    <strong>{resultStats.damageDealt.toLocaleString()}</strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Bow Shots</span>
+                    <strong>
+                      {resultStats.arrowsFired}
+                      {resultAccuracy !== null ? ` (${resultAccuracy}%)` : ''}
+                    </strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Skills Used</span>
+                    <strong>{resultStats.powersUsed}</strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Healing Done</span>
+                    <strong>{resultStats.healingDone.toLocaleString()}</strong>
+                  </div>
+                  <div className="result-mini-stat">
+                    <span>Peak Mana</span>
+                    <strong>Lv.{resultStats.peakManaLevel}</strong>
+                  </div>
+                </div>
+
+                {resultProducedUnits.length > 0 && (
+                  <div className="result-unit-chips">
+                    {resultProducedUnits.map(({ id, count }) => (
+                      <span key={id} className="unit-breakdown-chip compact">
+                        <UnitMiniIcon unitId={id} themeId={progress.selectedTheme} width={18} height={16} />
+                        <span>{PLAYER_UNIT_MAP[id].shortName}</span>
+                        <strong>×{count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {resultUsedPowers.length > 0 && (
+                  <div className="result-unit-chips">
+                    {resultUsedPowers.map(([pid, count]) => (
+                      <span key={pid} className="skill-breakdown-chip compact">
+                        <span>{SPECIAL_POWER_MAP[pid]?.shortName ?? pid}</span>
+                        <strong>×{count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="modal-btn-stack">
               {hud.result.outcome === 'victory' && hud.result.mode === 'campaign' && hud.result.stage < MAX_CAMPAIGN_STAGE && (

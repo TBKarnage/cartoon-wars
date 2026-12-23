@@ -1410,6 +1410,488 @@ body,
   background: var(--paper-alt);
 }
 
+/* Title Screen Match History & Secret Notification */
+.comic-btn.history-btn {
+  width: 100%;
+  background: #f1f5f9;
+}
+
+.history-count-pill {
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.shop-new-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fde047;
+  border: 1.8px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px;
+  animation: secretPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes secretPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
+/* Secret Overdrive Vault Tab & Banner */
+.shop-tab-btn.secret-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(180deg, #fef08a 0%, #fde047 100%);
+  border-color: #92400e;
+  color: #451a03;
+}
+
+.shop-tab-btn.secret-tab-btn.active {
+  background: linear-gradient(180deg, #1b1d24 0%, #312e81 100%);
+  color: #fde047;
+  border-color: var(--ink);
+}
+
+.new-tab-pill {
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.secret-vault-banner {
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
+  color: #fef9c3;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.secret-vault-banner-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.96rem;
+  margin-bottom: 5px;
+}
+
+.secret-vault-banner p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #e0e7ff;
+  line-height: 1.38;
+}
+
+.shop-card.secret-card {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+  border-color: #92400e;
+  box-shadow: 0 4px 0 #92400e;
+}
+
+/* Wave 100 Secret Unlock Modal */
+.secret-unlock-card {
+  width: min(440px, 95vw);
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: var(--ink);
+}
+
+.secret-unlock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #1b1d24;
+  color: #fde047;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.secret-unlock-highlights {
+  background: #ffffff;
+  border: 2.2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: #1e293b;
+}
+
+/* Battle HUD Powers Dock (supports up to 6 skills cleanly) */
+.powers-dock-panel {
+  max-width: 44%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.powers-dock-panel::-webkit-scrollbar {
+  display: none;
+}
+
+.power-btn {
+  flex-shrink: 0;
+}
+
+.power-btn.secret-power-btn {
+  background: #ede9fe;
+}
+
+.power-btn.secret-power-btn.ready {
+  background: linear-gradient(180deg, #fef08a 0%, #ddd6fe 100%);
+  box-shadow: 0 3px 0 var(--ink), 0 0 10px rgba(139, 92, 246, 0.4);
+}
+
+.ult-badge.secret {
+  background: #4c1d95;
+  color: #fde047;
+}
+
+/* Post-Match Result Card & Statistics */
+.comic-modal-card.result-card {
+  width: min(450px, 95vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+.result-match-stats {
+  background: #ffffff;
+  border: 2.2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 11px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.result-stats-heading {
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+  margin-bottom: 7px;
+}
+
+.result-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.result-mini-stat {
+  background: var(--paper);
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.result-mini-stat span {
+  font-size: 0.68rem;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.result-mini-stat strong {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.result-unit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+/* Match History Screen */
+.history-heading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.storage-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #475569;
+  background: var(--paper-alt);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.inline-confirm-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.history-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.history-summary-tile {
+  background: #ffffff;
+  border: 2.3px solid var(--ink);
+  border-radius: 13px;
+  padding: 9px 11px;
+  box-shadow: 0 3px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-summary-tile .summary-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.history-summary-tile strong {
+  font-size: 1.08rem;
+  font-weight: 900;
+}
+
+.history-empty-card {
+  background: #ffffff;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  padding: 26px 18px;
+  text-align: center;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.history-empty-card h3 {
+  margin: 0 0 6px;
+}
+
+.history-empty-card p {
+  margin: 0 0 14px;
+  font-size: 0.86rem;
+  color: #475569;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.history-card {
+  background: #ffffff;
+  border: 2.5px solid var(--ink);
+  border-radius: 15px;
+  box-shadow: 0 4px 0 var(--ink);
+  overflow: hidden;
+}
+
+.history-card-header {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.history-card-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.history-card-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-card-title-wrap strong {
+  font-size: 0.92rem;
+}
+
+.history-meta-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.outcome-badge {
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 2px solid var(--ink);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.outcome-badge.victory {
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+.outcome-badge.defeat {
+  background: #fecaca;
+  color: #7f1d1d;
+}
+
+.outcome-badge.endless {
+  background: #fde047;
+  color: #451a03;
+}
+
+.history-card-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.history-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: var(--paper);
+  border: 1.6px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 3px 7px;
+}
+
+.history-quick-chip.gold {
+  background: #fef9c3;
+  border-color: #ca8a04;
+  color: #854d0e;
+}
+
+.history-expand-chevron {
+  font-size: 0.72rem;
+  color: #64748b;
+  margin-left: 2px;
+}
+
+.history-card-details {
+  border-top: 2px dashed #cbd5e1;
+  padding: 11px 13px 13px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 7px;
+}
+
+.match-stat-cell {
+  background: #ffffff;
+  border: 1.8px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.match-stat-cell span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.match-stat-cell strong {
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.boss-inline {
+  font-style: normal;
+  color: #b45309;
+  font-size: 0.76rem;
+}
+
+.history-breakdown-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.breakdown-title {
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.breakdown-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.unit-breakdown-chip,
+.skill-breakdown-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 9px;
+  border: 1.8px solid var(--ink);
+  background: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.unit-breakdown-chip.compact,
+.skill-breakdown-chip.compact {
+  padding: 2px 6px;
+  font-size: 0.7rem;
+}
+
+.skill-breakdown-chip {
+  background: #ede9fe;
+  border-color: #6d28d9;
+  color: #4c1d95;
+}
+
 /* Mobile / Portrait Narrow Adjustments (430x900) */
 @media (max-width: 720px) {
   .hide-xs {
@@ -1439,6 +1921,10 @@ body,
   .power-btn {
     min-width: 54px;
     height: 66px;
+  }
+
+  .powers-dock-panel {
+    max-width: 38%;
   }
 
   .arrow-switcher-pill {

@@ -606,6 +606,38 @@ class SoundSynthesizer {
       this.tone(n, n * 0.94, idx === 3 ? 0.55 : 0.18, 'sawtooth', 0.095, idx * 0.15, 950);
     });
   }
+
+  public playLightningStorm(): void {
+    this.noise(0.42, 0.22, 'bandpass', 1800, 0, 1.2);
+    this.noise(0.55, 0.18, 'lowpass', 360, 0.05);
+    [1480, 990, 1760, 740, 2220].forEach((hz, i) => {
+      this.tone(hz, hz * 0.42, 0.11, 'sawtooth', 0.1, i * 0.045, 2400);
+    });
+  }
+
+  public playTimeWarp(): void {
+    [330, 440, 554.37, 659.25, 880, 1108.73].forEach((hz, i) => {
+      this.tone(hz, hz * 1.18, 0.18, 'triangle', 0.095, i * 0.045);
+    });
+    this.tone(220, 660, 0.42, 'sine', 0.09, 0.02);
+  }
+
+  public playDivineAegis(): void {
+    const chord = [392.0, 493.88, 587.33, 783.99, 987.77];
+    chord.forEach((hz, i) => {
+      this.tone(hz, hz * 1.01, 0.36, 'sine', 0.085, i * 0.05);
+      this.tone(hz * 0.5, hz * 0.5, 0.34, 'triangle', 0.06, i * 0.05);
+    });
+  }
+
+  public playSecretUnlock(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    notes.forEach((hz, i) => {
+      const dur = i === notes.length - 1 ? 0.65 : 0.16;
+      this.tone(hz, hz * 1.008, dur, 'triangle', 0.12, i * 0.09);
+      this.tone(hz * 0.5, hz * 0.502, dur, 'sine', 0.08, i * 0.09);
+    });
+  }
 }
 
 export const soundFx = new SoundSynthesizer();

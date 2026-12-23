@@ -21,16 +21,20 @@ export const PLAYER_CASTLE_X = 120;
 export const ENEMY_CASTLE_X = 2280;
 export const MAX_CAMPAIGN_STAGE = 20;
 export const MAX_MANA_LEVEL = 8;
+export const BASE_UPGRADE_CAP = 15;
+export const SECRET_UPGRADE_CAP = 30;
+export const SECRET_ENDLESS_WAVE_GOAL = 100;
+export const METEOR_MANA_COST = 400;
 
 export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
   easy: {
     id: 'easy',
     label: 'Easy',
-    description: 'Relaxed enemy waves and +20% Gold — great for learning!',
+    description: 'Relaxed enemy waves with -20% Gold — great for learning!',
     enemyHpMult: 0.75,
     enemyDmgMult: 0.75,
     spawnRateMult: 0.82,
-    goldMult: 1.2,
+    goldMult: 0.8,
   },
   normal: {
     id: 'normal',
@@ -374,11 +378,12 @@ export const ARROW_TYPE_MAP: Record<ArrowTypeId, ArrowTypeDef> = Object.fromEntr
 export const SPECIAL_POWERS: SpecialPowerDef[] = [
   {
     id: 'meteor',
-    name: 'Meteor Strike (Ultimate)',
+    name: 'Meteor Strike',
     shortName: 'Meteor',
-    description: 'ULTIMATE: Requires Max Mana (Lv. 8) and a full Mana bar. Consumes 100% mana to call a massive meteor barrage!',
+    description: `Costs ${METEOR_MANA_COST} Mana. Tap anywhere on the battlefield to unleash a blazing meteor barrage!`,
     unlockCost: 0,
-    cooldown: 60,
+    cooldown: 45,
+    manaCost: METEOR_MANA_COST,
     color: '#ea580c',
     isUltimate: true,
   },
@@ -399,6 +404,36 @@ export const SPECIAL_POWERS: SpecialPowerDef[] = [
     unlockCost: 420,
     cooldown: 30,
     color: '#eab308',
+  },
+  {
+    id: 'lightning_storm',
+    name: 'Chain Lightning',
+    shortName: 'Storm',
+    description: 'Strikes up to 8 foes across the battlefield with jagged sky lightning for massive shock damage & knockback!',
+    unlockCost: 2400,
+    cooldown: 32,
+    color: '#f59e0b',
+    secretOnly: true,
+  },
+  {
+    id: 'time_warp',
+    name: 'Chrono Overdrive',
+    shortName: 'Warp',
+    description: 'Resets all unit summon cooldowns, doubles Mana regen, and boosts allied move & attack speed by +60% for 7s!',
+    unlockCost: 3600,
+    cooldown: 42,
+    color: '#8b5cf6',
+    secretOnly: true,
+  },
+  {
+    id: 'titan_aegis',
+    name: 'Divine Aegis',
+    shortName: 'Aegis',
+    description: 'Repairs your Castle by 25% HP, heals all allies to full, and wraps your army in an 80% damage barrier for 6s!',
+    unlockCost: 4800,
+    cooldown: 45,
+    color: '#10b981',
+    secretOnly: true,
   },
 ];
 
@@ -530,6 +565,8 @@ export function createDefaultProgress(): SaveProgress {
     unlockedPowers: ['meteor'],
     unlockedThemes: ['sketchbook'],
     selectedTheme: 'sketchbook',
+    secretUnlocked: false,
+    secretTabSeen: false,
     stats: {
       totalKills: 0,
       totalVictories: 0,
@@ -563,7 +600,11 @@ export function getBowDamage(bowDamageLevel: number): number {
 }
 
 export function getBowReloadSec(bowReloadLevel: number): number {
-  return Math.max(0.32, Number((0.95 - (Math.max(1, bowReloadLevel) - 1) * 0.055).toFixed(3)));
+  const lv = Math.max(1, bowReloadLevel);
+  if (lv <= BASE_UPGRADE_CAP) {
+    return Number(Math.max(0.32, 0.95 - (lv - 1) * 0.045).toFixed(3));
+  }
+  return Number(Math.max(0.11, 0.32 * Math.pow(0.935, lv - BASE_UPGRADE_CAP)).toFixed(3));
 }
 
 export function getUnitStatMultiplier(level: number): number {
@@ -571,7 +612,12 @@ export function getUnitStatMultiplier(level: number): number {
 }
 
 export function getUpgradeCost(baseCost: number, currentLevel: number): number {
-  return Math.round(baseCost * Math.pow(1.42, Math.max(0, currentLevel - 1)));
+  const lv = Math.max(1, currentLevel);
+  if (lv <= BASE_UPGRADE_CAP) {
+    return Math.round(baseCost * Math.pow(1.42, lv - 1));
+  }
+  const baseAtCap = baseCost * Math.pow(1.42, BASE_UPGRADE_CAP - 1);
+  return Math.round(baseAtCap * Math.pow(1.15, lv - BASE_UPGRADE_CAP));
 }
 
 export interface StageWaveConfig {

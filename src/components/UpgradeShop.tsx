@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ARROW_TYPES,
+  BASE_UPGRADE_CAP,
   COSMETIC_THEMES,
   PLAYER_UNITS,
+  SECRET_UPGRADE_CAP,
   SPECIAL_POWERS,
   getBaseManaRegen,
   getBowDamage,
@@ -19,28 +21,58 @@ import type {
   SaveProgress,
   SpecialPowerId,
 } from '../game/types';
-import { CoinIcon, CryIcon, FreezeIcon, GearIcon, LockIcon, MeteorIcon, PlayIcon } from './Icons';
+import {
+  AegisIcon,
+  CoinIcon,
+  CryIcon,
+  FreezeIcon,
+  GearIcon,
+  LightningIcon,
+  LockIcon,
+  MeteorIcon,
+  PlayIcon,
+  SparkStarIcon,
+  TimeWarpIcon,
+} from './Icons';
 import { navigateToHub } from './TitleScreen';
 import { ThemePreviewCanvas, UnitMiniIcon } from './UnitMiniIcon';
 
-type ShopTab = 'castle' | 'units' | 'powers' | 'themes';
+type ShopTab = 'castle' | 'units' | 'powers' | 'themes' | 'secret';
 
 interface UpgradeShopProps {
   progress: SaveProgress;
   unlockAllCosmetics: boolean;
-  onUpgradeCastle: () => void;
-  onUpgradeMana: () => void;
-  onUpgradeBowDmg: () => void;
-  onUpgradeBowReload: () => void;
+  onUpgradeCastle: (maxLevel?: number) => void;
+  onUpgradeMana: (maxLevel?: number) => void;
+  onUpgradeBowDmg: (maxLevel?: number) => void;
+  onUpgradeBowReload: (maxLevel?: number) => void;
   onUnlockUnit: (id: PlayerUnitId) => void;
-  onUpgradeUnit: (id: PlayerUnitId) => void;
+  onUpgradeUnit: (id: PlayerUnitId, maxLevel?: number) => void;
   onUnlockOrSelectArrow: (id: ArrowTypeId) => void;
   onUnlockPower: (id: SpecialPowerId) => void;
   onUnlockOrSelectTheme: (id: CosmeticThemeId) => void;
   onPreviewTheme: (id: CosmeticThemeId | null) => void;
+  onMarkSecretTabSeen: () => void;
   onBackToTitle: () => void;
   onStartNextBattle: () => void;
   onOpenSettings: () => void;
+}
+
+function getPowerIcon(id: SpecialPowerId) {
+  switch (id) {
+    case 'meteor':
+      return MeteorIcon;
+    case 'freeze':
+      return FreezeIcon;
+    case 'battle_cry':
+      return CryIcon;
+    case 'lightning_storm':
+      return LightningIcon;
+    case 'time_warp':
+      return TimeWarpIcon;
+    case 'titan_aegis':
+      return AegisIcon;
+  }
 }
 
 export const UpgradeShop: React.FC<UpgradeShopProps> = ({
@@ -56,22 +88,45 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
   onUnlockPower,
   onUnlockOrSelectTheme,
   onPreviewTheme,
+  onMarkSecretTabSeen,
   onBackToTitle,
   onStartNextBattle,
   onOpenSettings,
 }) => {
-  const [tab, setTab] = useState<ShopTab>('units');
+  const isFirstSecretReveal = progress.secretUnlocked && !progress.secretTabSeen;
+  const [tab, setTab] = useState<ShopTab>(() => (isFirstSecretReveal ? 'secret' : 'units'));
+  const [showFirstRevealBanner] = useState<boolean>(isFirstSecretReveal);
   const [previewThemeId, setPreviewThemeId] = useState<CosmeticThemeId>(progress.selectedTheme);
+
+  useEffect(() => {
+    if (progress.secretUnlocked && !progress.secretTabSeen) {
+      setTab('secret');
+      onMarkSecretTabSeen();
+    }
+  }, [progress.secretUnlocked, progress.secretTabSeen, onMarkSecretTabSeen]);
 
   const castleCost = getUpgradeCost(65, progress.castleHpLevel);
   const manaCost = getUpgradeCost(75, progress.manaEconLevel);
   const bowDmgCost = getUpgradeCost(60, progress.bowDamageLevel);
   const bowReloadCost = getUpgradeCost(70, progress.bowReloadLevel);
 
+  const regularPowers = SPECIAL_POWERS.filter((p) => !p.secretOnly);
+  const secretPowers = SPECIAL_POWERS.filter((p) => p.secretOnly);
+
   const handleSelectPreview = (id: CosmeticThemeId) => {
     setPreviewThemeId(id);
     onPreviewTheme(id);
   };
+
+  const tabs: Array<[ShopTab, string]> = [
+    ['units', 'Units (1–8)'],
+    ['castle', 'Castle & Bow'],
+    ['powers', 'Powers'],
+    ['themes', 'Themes'],
+  ];
+  if (progress.secretUnlocked) {
+    tabs.push(['secret', 'Overdrive Vault']);
+  }
 
   return (
     <div className="shop-screen">
@@ -121,23 +176,18 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
       </div>
 
       <div className="shop-tabs" role="tablist">
-        {(
-          [
-            ['units', 'Units (1–8)'],
-            ['castle', 'Castle & Bow'],
-            ['powers', 'Powers'],
-            ['themes', 'Themes'],
-          ] as Array<[ShopTab, string]>
-        ).map(([key, label]) => (
+        {tabs.map(([key, label]) => (
           <button
             key={key}
             type="button"
             role="tab"
             aria-selected={tab === key}
-            className={`shop-tab-btn ${tab === key ? 'active' : ''}`}
+            className={`shop-tab-btn ${key === 'secret' ? 'secret-tab-btn' : ''} ${tab === key ? 'active' : ''}`}
             onClick={() => setTab(key)}
           >
-            {label}
+            {key === 'secret' && <SparkStarIcon size={14} />}
+            <span>{label}</span>
+            {key === 'secret' && showFirstRevealBanner && <span className="new-tab-pill">NEW!</span>}
           </button>
         ))}
       </div>
@@ -151,7 +201,7 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
               const mult = getUnitStatMultiplier(lv);
               const upCost = getUpgradeCost(45 + u.tier * 18, lv);
               const canAfford = progress.gold >= (unlocked ? upCost : u.unlockCost);
-              const maxLv = lv >= 15;
+              const atBaseCap = lv >= BASE_UPGRADE_CAP;
 
               return (
                 <div key={u.id} className={`shop-card ${unlocked ? '' : 'locked-card'}`}>
@@ -178,22 +228,36 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                   </div>
 
                   <div className="shop-card-footer">
-                    <span className="level-tag">{unlocked ? `Lv.${lv}${maxLv ? ' MAX' : ' (+15%/lv)'}` : 'Locked'}</span>
+                    <span className="level-tag">
+                      {unlocked
+                        ? `Lv.${lv}${lv >= SECRET_UPGRADE_CAP ? ' MAX' : atBaseCap ? (progress.secretUnlocked ? ' (Vault)' : ' MAX') : ' (+15%/lv)'}`
+                        : 'Locked'}
+                    </span>
                     {unlocked ? (
-                      <button
-                        type="button"
-                        className="comic-btn buy-btn"
-                        disabled={maxLv || !canAfford}
-                        onClick={() => onUpgradeUnit(u.id)}
-                      >
-                        {maxLv ? (
-                          'MAX'
-                        ) : (
-                          <>
-                            <CoinIcon size={14} /> {upCost}
-                          </>
-                        )}
-                      </button>
+                      atBaseCap && progress.secretUnlocked ? (
+                        <button
+                          type="button"
+                          className="comic-btn accent-btn buy-btn"
+                          onClick={() => setTab('secret')}
+                        >
+                          <SparkStarIcon size={13} /> Vault
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="comic-btn buy-btn"
+                          disabled={atBaseCap || !canAfford}
+                          onClick={() => onUpgradeUnit(u.id, BASE_UPGRADE_CAP)}
+                        >
+                          {atBaseCap ? (
+                            'MAX'
+                          ) : (
+                            <>
+                              <CoinIcon size={14} /> {upCost.toLocaleString()}
+                            </>
+                          )}
+                        </button>
+                      )
                     ) : (
                       <button
                         type="button"
@@ -201,7 +265,7 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                         disabled={!canAfford}
                         onClick={() => onUnlockUnit(u.id)}
                       >
-                        <LockIcon size={13} /> <CoinIcon size={14} /> {u.unlockCost}
+                        <LockIcon size={13} /> <CoinIcon size={14} /> {u.unlockCost.toLocaleString()}
                       </button>
                     )}
                   </div>
@@ -220,18 +284,28 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                   <span className="level-tag">Lv.{progress.castleHpLevel}</span>
                 </div>
                 <p className="shop-card-desc">
-                  Increases starting Player Castle HP. Current: <b>{getPlayerCastleMaxHp(progress.castleHpLevel)} HP</b>
+                  Increases starting Player Castle HP. Current: <b>{getPlayerCastleMaxHp(progress.castleHpLevel).toLocaleString()} HP</b>
                 </p>
                 <div className="shop-card-footer">
-                  <span className="next-stat-hint">Next: {getPlayerCastleMaxHp(progress.castleHpLevel + 1)} HP</span>
-                  <button
-                    type="button"
-                    className="comic-btn buy-btn"
-                    disabled={progress.castleHpLevel >= 15 || progress.gold < castleCost}
-                    onClick={onUpgradeCastle}
-                  >
-                    {progress.castleHpLevel >= 15 ? 'MAX' : <><CoinIcon size={14} /> {castleCost}</>}
-                  </button>
+                  <span className="next-stat-hint">
+                    {progress.castleHpLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked
+                      ? 'Limit break in Overdrive Vault'
+                      : `Next: ${getPlayerCastleMaxHp(progress.castleHpLevel + 1).toLocaleString()} HP`}
+                  </span>
+                  {progress.castleHpLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked ? (
+                    <button type="button" className="comic-btn accent-btn buy-btn" onClick={() => setTab('secret')}>
+                      <SparkStarIcon size={13} /> Vault
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="comic-btn buy-btn"
+                      disabled={progress.castleHpLevel >= BASE_UPGRADE_CAP || progress.gold < castleCost}
+                      onClick={() => onUpgradeCastle(BASE_UPGRADE_CAP)}
+                    >
+                      {progress.castleHpLevel >= BASE_UPGRADE_CAP ? 'MAX' : <><CoinIcon size={14} /> {castleCost.toLocaleString()}</>}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -244,15 +318,25 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                   Faster base mana regen &amp; higher starting cap. Current: <b>{getBaseManaRegen(progress.manaEconLevel, 1)}/s</b> ({getMaxManaPool(progress.manaEconLevel, 1)} max)
                 </p>
                 <div className="shop-card-footer">
-                  <span className="next-stat-hint">Next: {getBaseManaRegen(progress.manaEconLevel + 1, 1)}/s</span>
-                  <button
-                    type="button"
-                    className="comic-btn buy-btn"
-                    disabled={progress.manaEconLevel >= 15 || progress.gold < manaCost}
-                    onClick={onUpgradeMana}
-                  >
-                    {progress.manaEconLevel >= 15 ? 'MAX' : <><CoinIcon size={14} /> {manaCost}</>}
-                  </button>
+                  <span className="next-stat-hint">
+                    {progress.manaEconLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked
+                      ? 'Limit break in Overdrive Vault'
+                      : `Next: ${getBaseManaRegen(progress.manaEconLevel + 1, 1)}/s`}
+                  </span>
+                  {progress.manaEconLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked ? (
+                    <button type="button" className="comic-btn accent-btn buy-btn" onClick={() => setTab('secret')}>
+                      <SparkStarIcon size={13} /> Vault
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="comic-btn buy-btn"
+                      disabled={progress.manaEconLevel >= BASE_UPGRADE_CAP || progress.gold < manaCost}
+                      onClick={() => onUpgradeMana(BASE_UPGRADE_CAP)}
+                    >
+                      {progress.manaEconLevel >= BASE_UPGRADE_CAP ? 'MAX' : <><CoinIcon size={14} /> {manaCost.toLocaleString()}</>}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -265,15 +349,25 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                   Boosts manual bow arrow damage. Current: <b>{getBowDamage(progress.bowDamageLevel)} DMG</b>
                 </p>
                 <div className="shop-card-footer">
-                  <span className="next-stat-hint">Next: {getBowDamage(progress.bowDamageLevel + 1)} DMG</span>
-                  <button
-                    type="button"
-                    className="comic-btn buy-btn"
-                    disabled={progress.bowDamageLevel >= 15 || progress.gold < bowDmgCost}
-                    onClick={onUpgradeBowDmg}
-                  >
-                    {progress.bowDamageLevel >= 15 ? 'MAX' : <><CoinIcon size={14} /> {bowDmgCost}</>}
-                  </button>
+                  <span className="next-stat-hint">
+                    {progress.bowDamageLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked
+                      ? 'Limit break in Overdrive Vault'
+                      : `Next: ${getBowDamage(progress.bowDamageLevel + 1)} DMG`}
+                  </span>
+                  {progress.bowDamageLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked ? (
+                    <button type="button" className="comic-btn accent-btn buy-btn" onClick={() => setTab('secret')}>
+                      <SparkStarIcon size={13} /> Vault
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="comic-btn buy-btn"
+                      disabled={progress.bowDamageLevel >= BASE_UPGRADE_CAP || progress.gold < bowDmgCost}
+                      onClick={() => onUpgradeBowDmg(BASE_UPGRADE_CAP)}
+                    >
+                      {progress.bowDamageLevel >= BASE_UPGRADE_CAP ? 'MAX' : <><CoinIcon size={14} /> {bowDmgCost.toLocaleString()}</>}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -286,15 +380,25 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                   Fire manual turret arrows faster. Current reload: <b>{getBowReloadSec(progress.bowReloadLevel).toFixed(2)}s</b>
                 </p>
                 <div className="shop-card-footer">
-                  <span className="next-stat-hint">Next: {getBowReloadSec(progress.bowReloadLevel + 1).toFixed(2)}s</span>
-                  <button
-                    type="button"
-                    className="comic-btn buy-btn"
-                    disabled={progress.bowReloadLevel >= 15 || progress.gold < bowReloadCost}
-                    onClick={onUpgradeBowReload}
-                  >
-                    {progress.bowReloadLevel >= 15 ? 'MAX' : <><CoinIcon size={14} /> {bowReloadCost}</>}
-                  </button>
+                  <span className="next-stat-hint">
+                    {progress.bowReloadLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked
+                      ? 'Limit break in Overdrive Vault'
+                      : `Next: ${getBowReloadSec(progress.bowReloadLevel + 1).toFixed(2)}s`}
+                  </span>
+                  {progress.bowReloadLevel >= BASE_UPGRADE_CAP && progress.secretUnlocked ? (
+                    <button type="button" className="comic-btn accent-btn buy-btn" onClick={() => setTab('secret')}>
+                      <SparkStarIcon size={13} /> Vault
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="comic-btn buy-btn"
+                      disabled={progress.bowReloadLevel >= BASE_UPGRADE_CAP || progress.gold < bowReloadCost}
+                      onClick={() => onUpgradeBowReload(BASE_UPGRADE_CAP)}
+                    >
+                      {progress.bowReloadLevel >= BASE_UPGRADE_CAP ? 'MAX' : <><CoinIcon size={14} /> {bowReloadCost.toLocaleString()}</>}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -339,10 +443,9 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
 
         {tab === 'powers' && (
           <div className="shop-grid">
-            {SPECIAL_POWERS.map((pwr) => {
+            {regularPowers.map((pwr) => {
               const unlocked = progress.unlockedPowers.includes(pwr.id);
-              const Icon =
-                pwr.id === 'meteor' ? MeteorIcon : pwr.id === 'freeze' ? FreezeIcon : CryIcon;
+              const Icon = getPowerIcon(pwr.id);
               return (
                 <div key={pwr.id} className={`shop-card ${unlocked ? 'equipped-card' : ''}`}>
                   <div className="shop-card-title-row">
@@ -350,7 +453,10 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                       <Icon size={19} />
                       <strong>{pwr.name}</strong>
                     </span>
-                    <span className="level-tag">{pwr.cooldown}s CD</span>
+                    <span className="level-tag">
+                      {pwr.manaCost ? `${pwr.manaCost}M • ` : ''}
+                      {pwr.cooldown}s CD
+                    </span>
                   </div>
                   <p className="shop-card-desc">{pwr.description}</p>
                   <div className="shop-card-footer">
@@ -365,7 +471,7 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                         'Unlocked'
                       ) : (
                         <>
-                          <CoinIcon size={14} /> {pwr.unlockCost}
+                          <CoinIcon size={14} /> {pwr.unlockCost.toLocaleString()}
                         </>
                       )}
                     </button>
@@ -431,6 +537,229 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                           </>
                         )}
                       </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab === 'secret' && progress.secretUnlocked && (
+          <div className="shop-sections">
+            <div className="secret-vault-banner">
+              <div className="secret-vault-banner-title">
+                <SparkStarIcon size={20} />
+                <strong>OVERDRIVE VAULT — WAVE 100 CONQUEROR</strong>
+                {showFirstRevealBanner && <span className="new-tab-pill">FIRST REVEAL!</span>}
+              </div>
+              <p>
+                You survived Wave 100 in Endless Mode! All Lv. 15 upgrade caps are now raised to{' '}
+                <strong>Lv. {SECRET_UPGRADE_CAP}</strong>, and <strong>3 Legendary Skills</strong> have been unlocked below.
+              </p>
+            </div>
+
+            <h3 className="shop-subhead">Legendary Skills (Unlocked by Wave 100!)</h3>
+            <div className="shop-grid">
+              {secretPowers.map((pwr) => {
+                const unlocked = progress.unlockedPowers.includes(pwr.id);
+                const Icon = getPowerIcon(pwr.id);
+                return (
+                  <div key={pwr.id} className={`shop-card secret-card ${unlocked ? 'equipped-card' : ''}`}>
+                    <div className="shop-card-title-row">
+                      <span className="power-title-inline">
+                        <Icon size={20} />
+                        <strong>{pwr.name}</strong>
+                      </span>
+                      <span className="level-tag">{pwr.cooldown}s CD</span>
+                    </div>
+                    <p className="shop-card-desc">{pwr.description}</p>
+                    <div className="shop-card-footer">
+                      <span className="next-stat-hint">{unlocked ? 'Ready in Battle HUD' : 'Secret Vault Skill'}</span>
+                      <button
+                        type="button"
+                        className={`comic-btn buy-btn ${unlocked ? 'primary-btn' : 'accent-btn'}`}
+                        disabled={unlocked || progress.gold < pwr.unlockCost}
+                        onClick={() => onUnlockPower(pwr.id)}
+                      >
+                        {unlocked ? (
+                          'Unlocked'
+                        ) : (
+                          <>
+                            <CoinIcon size={14} /> {pwr.unlockCost.toLocaleString()}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <h3 className="shop-subhead">Castle &amp; Bow Limit Break (Cap: Lv. {SECRET_UPGRADE_CAP})</h3>
+            <div className="shop-grid">
+              <div className="shop-card secret-card">
+                <div className="shop-card-title-row">
+                  <strong>Castle Fortification</strong>
+                  <span className="level-tag">Lv.{progress.castleHpLevel}/{SECRET_UPGRADE_CAP}</span>
+                </div>
+                <p className="shop-card-desc">
+                  Current: <b>{getPlayerCastleMaxHp(progress.castleHpLevel).toLocaleString()} HP</b>
+                </p>
+                <div className="shop-card-footer">
+                  <span className="next-stat-hint">
+                    {progress.castleHpLevel >= SECRET_UPGRADE_CAP
+                      ? 'Overdrive Maxed!'
+                      : `Next: ${getPlayerCastleMaxHp(progress.castleHpLevel + 1).toLocaleString()} HP`}
+                  </span>
+                  <button
+                    type="button"
+                    className="comic-btn accent-btn buy-btn"
+                    disabled={progress.castleHpLevel >= SECRET_UPGRADE_CAP || progress.gold < castleCost}
+                    onClick={() => onUpgradeCastle(SECRET_UPGRADE_CAP)}
+                  >
+                    {progress.castleHpLevel >= SECRET_UPGRADE_CAP ? 'MAX 30' : <><CoinIcon size={14} /> {castleCost.toLocaleString()}</>}
+                  </button>
+                </div>
+              </div>
+
+              <div className="shop-card secret-card">
+                <div className="shop-card-title-row">
+                  <strong>Mana Well Economy</strong>
+                  <span className="level-tag">Lv.{progress.manaEconLevel}/{SECRET_UPGRADE_CAP}</span>
+                </div>
+                <p className="shop-card-desc">
+                  Current: <b>{getBaseManaRegen(progress.manaEconLevel, 1)}/s</b> ({getMaxManaPool(progress.manaEconLevel, 1)} max)
+                </p>
+                <div className="shop-card-footer">
+                  <span className="next-stat-hint">
+                    {progress.manaEconLevel >= SECRET_UPGRADE_CAP
+                      ? 'Overdrive Maxed!'
+                      : `Next: ${getBaseManaRegen(progress.manaEconLevel + 1, 1)}/s (${getMaxManaPool(progress.manaEconLevel + 1, 1)} max)`}
+                  </span>
+                  <button
+                    type="button"
+                    className="comic-btn accent-btn buy-btn"
+                    disabled={progress.manaEconLevel >= SECRET_UPGRADE_CAP || progress.gold < manaCost}
+                    onClick={() => onUpgradeMana(SECRET_UPGRADE_CAP)}
+                  >
+                    {progress.manaEconLevel >= SECRET_UPGRADE_CAP ? 'MAX 30' : <><CoinIcon size={14} /> {manaCost.toLocaleString()}</>}
+                  </button>
+                </div>
+              </div>
+
+              <div className="shop-card secret-card">
+                <div className="shop-card-title-row">
+                  <strong>Turret Bow Power</strong>
+                  <span className="level-tag">Lv.{progress.bowDamageLevel}/{SECRET_UPGRADE_CAP}</span>
+                </div>
+                <p className="shop-card-desc">
+                  Current: <b>{getBowDamage(progress.bowDamageLevel)} DMG</b>
+                </p>
+                <div className="shop-card-footer">
+                  <span className="next-stat-hint">
+                    {progress.bowDamageLevel >= SECRET_UPGRADE_CAP
+                      ? 'Overdrive Maxed!'
+                      : `Next: ${getBowDamage(progress.bowDamageLevel + 1)} DMG`}
+                  </span>
+                  <button
+                    type="button"
+                    className="comic-btn accent-btn buy-btn"
+                    disabled={progress.bowDamageLevel >= SECRET_UPGRADE_CAP || progress.gold < bowDmgCost}
+                    onClick={() => onUpgradeBowDmg(SECRET_UPGRADE_CAP)}
+                  >
+                    {progress.bowDamageLevel >= SECRET_UPGRADE_CAP ? 'MAX 30' : <><CoinIcon size={14} /> {bowDmgCost.toLocaleString()}</>}
+                  </button>
+                </div>
+              </div>
+
+              <div className="shop-card secret-card">
+                <div className="shop-card-title-row">
+                  <strong>Bow Reload Speed</strong>
+                  <span className="level-tag">Lv.{progress.bowReloadLevel}/{SECRET_UPGRADE_CAP}</span>
+                </div>
+                <p className="shop-card-desc">
+                  Current reload: <b>{getBowReloadSec(progress.bowReloadLevel).toFixed(2)}s</b>
+                </p>
+                <div className="shop-card-footer">
+                  <span className="next-stat-hint">
+                    {progress.bowReloadLevel >= SECRET_UPGRADE_CAP
+                      ? 'Overdrive Maxed!'
+                      : `Next: ${getBowReloadSec(progress.bowReloadLevel + 1).toFixed(2)}s`}
+                  </span>
+                  <button
+                    type="button"
+                    className="comic-btn accent-btn buy-btn"
+                    disabled={progress.bowReloadLevel >= SECRET_UPGRADE_CAP || progress.gold < bowReloadCost}
+                    onClick={() => onUpgradeBowReload(SECRET_UPGRADE_CAP)}
+                  >
+                    {progress.bowReloadLevel >= SECRET_UPGRADE_CAP ? 'MAX 30' : <><CoinIcon size={14} /> {bowReloadCost.toLocaleString()}</>}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <h3 className="shop-subhead">Hero Army Limit Break (Cap: Lv. {SECRET_UPGRADE_CAP})</h3>
+            <div className="shop-grid">
+              {PLAYER_UNITS.map((u) => {
+                const unlocked = progress.unlockedUnits.includes(u.id);
+                const lv = progress.unitLevels[u.id] ?? 1;
+                const mult = getUnitStatMultiplier(lv);
+                const upCost = getUpgradeCost(45 + u.tier * 18, lv);
+                const canAfford = progress.gold >= (unlocked ? upCost : u.unlockCost);
+                const maxLv = lv >= SECRET_UPGRADE_CAP;
+
+                return (
+                  <div key={u.id} className={`shop-card secret-card ${unlocked ? '' : 'locked-card'}`}>
+                    <div className="shop-card-top">
+                      <div className="unit-thumb-box">
+                        <UnitMiniIcon unitId={u.id} themeId={progress.selectedTheme} width={52} height={48} />
+                      </div>
+                      <div className="shop-card-info">
+                        <div className="shop-card-title-row">
+                          <strong>{u.name}</strong>
+                          <span className="tier-badge">Lv.{lv}/{SECRET_UPGRADE_CAP}</span>
+                        </div>
+                        <div className="shop-stat-chips">
+                          <span>HP {Math.round(u.hp * mult).toLocaleString()}</span>
+                          {u.healAmount ? (
+                            <span>Heal +{Math.round(u.healAmount * mult)}</span>
+                          ) : (
+                            <span>DMG {Math.round(u.damage * mult)}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shop-card-footer">
+                      <span className="level-tag">
+                        {unlocked ? (maxLv ? 'OVERDRIVE MAX' : '+15% HP & DMG') : 'Locked'}
+                      </span>
+                      {unlocked ? (
+                        <button
+                          type="button"
+                          className="comic-btn accent-btn buy-btn"
+                          disabled={maxLv || !canAfford}
+                          onClick={() => onUpgradeUnit(u.id, SECRET_UPGRADE_CAP)}
+                        >
+                          {maxLv ? (
+                            'MAX 30'
+                          ) : (
+                            <>
+                              <CoinIcon size={14} /> {upCost.toLocaleString()}
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="comic-btn accent-btn buy-btn"
+                          disabled={!canAfford}
+                          onClick={() => onUnlockUnit(u.id)}
+                        >
+                          <LockIcon size={13} /> <CoinIcon size={14} /> {u.unlockCost.toLocaleString()}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

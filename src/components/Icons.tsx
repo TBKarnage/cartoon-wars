@@ -189,3 +189,40 @@ export const CrownIcon: React.FC<IconProps> = ({ size = 16, className }) => (
     <path d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18 Z" />
   </svg>
 );
+
+export const LightningIcon: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="13 2 4 14 11 14 9 22 20 10 13 10 13 2" fill="#facc15" stroke="#1b1d24" />
+  </svg>
+);
+
+export const TimeWarpIcon: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="9" fill="#ddd6fe" stroke="#1b1d24" />
+    <polyline points="12 7 12 12 16 14" stroke="#6d28d9" strokeWidth="2.5" />
+    <path d="M4 4 L7 6" stroke="#7c3aed" />
+    <path d="M20 4 L17 6" stroke="#7c3aed" />
+  </svg>
+);
+
+export const AegisIcon: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M12 2.5 L20 6 V12 C20 17 16.5 20.3 12 22 C7.5 20.3 4 17 4 12 V6 L12 2.5 Z" fill="#6ee7b7" stroke="#1b1d24" />
+    <path d="M12 7 V16 M8.5 11.5 H15.5" stroke="#065f46" strokeWidth="2.5" />
+  </svg>
+);
+
+export const HistoryIcon: React.FC<IconProps> = ({ size = 17, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="4" y="3" width="16" height="18" rx="2.5" />
+    <line x1="8" y1="8" x2="16" y2="8" />
+    <line x1="8" y1="12" x2="16" y2="12" />
+    <line x1="8" y1="16" x2="13" y2="16" />
+  </svg>
+);
+
+export const SparkStarIcon: React.FC<IconProps> = ({ size = 17, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="#facc15" stroke="#1b1d24" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2" />
+  </svg>
+);

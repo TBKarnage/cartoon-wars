@@ -6,9 +6,12 @@ import {
   ENEMY_UNITS,
   GROUND_Y,
   MAX_MANA_LEVEL,
+  METEOR_MANA_COST,
   PLAYER_CASTLE_X,
   PLAYER_UNIT_MAP,
   PLAYER_UNITS,
+  SECRET_ENDLESS_WAVE_GOAL,
+  SPECIAL_POWERS,
   SPECIAL_POWER_MAP,
   WORLD_WIDTH,
   getBaseManaRegen,
@@ -29,6 +32,8 @@ import type {
   EnemyUnitId,
   FloatingText,
   GameMode,
+  LightningBoltEffect,
+  MatchStats,
   Particle,
   PlayerUnitId,
   Projectile,
@@ -74,6 +79,8 @@ export class CartoonWarsEngine {
   public projectiles: Projectile[] = [];
   public particles: Particle[] = [];
   public floatingTexts: FloatingText[] = [];
+  public lightningBolts: LightningBoltEffect[] = [];
+  public lightningFlash = 0;
 
   public mode: GameMode = 'campaign';
   public stage = 1;
@@ -94,6 +101,19 @@ export class CartoonWarsEngine {
   public kills = 0;
   public bossesDefeated = 0;
   public elapsedSec = 0;
+
+  // Per-match statistics
+  public unitsProduced = 0;
+  public unitsProducedByType: Partial<Record<PlayerUnitId, number>> = {};
+  public unitsLost = 0;
+  public arrowsFired = 0;
+  public arrowHits = 0;
+  public powersUsed = 0;
+  public powersUsedByType: Partial<Record<SpecialPowerId, number>> = {};
+  public damageDealt = 0;
+  public healingDone = 0;
+  public peakManaLevel = 1;
+  public manaSpent = 0;
 
   public speedMultiplier: 1 | 2 = 1;
   public paused = false;
@@ -116,6 +136,9 @@ export class CartoonWarsEngine {
   public targetingMeteor = false;
   public battleCryTimer = 0;
   public freezeWaveTimer = 0;
+  public timeWarpTimer = 0;
+  public aegisTimer = 0;
+  public secretUnlockPopupOpen = false;
   public result: BattleResult | null = null;
 
   private progress: SaveProgress;
@@ -124,11 +147,18 @@ export class CartoonWarsEngine {
   private bossSpawnedForStage = false;
   private endlessWaveTimer = 0;
   private demoPlayerSpawnTimer = 0.8;
+  private secretUnlockTriggeredThisRun = false;
   private onBattleEnd?: (result: BattleResult) => void;
+  private onSecretUnlock?: () => void;
 
-  constructor(progress: SaveProgress, onBattleEnd?: (result: BattleResult) => void) {
+  constructor(
+    progress: SaveProgress,
+    onBattleEnd?: (result: BattleResult) => void,
+    onSecretUnlock?: () => void,
+  ) {
     this.progress = progress;
     this.onBattleEnd = onBattleEnd;
+    this.onSecretUnlock = onSecretUnlock;
     this.unitCooldowns = {
       swordsman: 0,
       archer: 0,
@@ -142,12 +172,12 @@ export class CartoonWarsEngine {
     this.unitCooldownMax = Object.fromEntries(
       PLAYER_UNITS.map((u) => [u.id, u.spawnCooldown]),
     ) as Record<PlayerUnitId, number>;
-    this.powerCooldowns = { meteor: 0, freeze: 0, battle_cry: 0 };
-    this.powerCooldownMax = {
-      meteor: SPECIAL_POWER_MAP.meteor.cooldown,
-      freeze: SPECIAL_POWER_MAP.freeze.cooldown,
-      battle_cry: SPECIAL_POWER_MAP.battle_cry.cooldown,
-    };
+    this.powerCooldowns = Object.fromEntries(
+      SPECIAL_POWERS.map((p) => [p.id, 0]),
+    ) as Record<SpecialPowerId, number>;
+    this.powerCooldownMax = Object.fromEntries(
+      SPECIAL_POWERS.map((p) => [p.id, p.cooldown]),
+    ) as Record<SpecialPowerId, number>;
   }
 
   public updateProgressRef(progress: SaveProgress): void {
@@ -194,6 +224,7 @@ export class CartoonWarsEngine {
     this.enemyCastleHp = this.enemyCastleMaxHp;
 
     this.manaLevel = 1;
+    this.peakManaLevel = 1;
     this.maxMana = getMaxManaPool(this.progress.manaEconLevel, this.manaLevel);
     this.manaPerSec = getBaseManaRegen(this.progress.manaEconLevel, this.manaLevel);
     this.mana = Math.min(this.maxMana, 45);
@@ -211,21 +242,45 @@ export class CartoonWarsEngine {
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.lightningBolts = [];
+    this.lightningFlash = 0;
     this.battleGoldEarned = 0;
     this.kills = 0;
     this.bossesDefeated = 0;
     this.elapsedSec = 0;
+    this.unitsProduced = 0;
+    this.unitsProducedByType = {};
+    this.unitsLost = 0;
+    this.arrowsFired = 0;
+    this.arrowHits = 0;
+    this.powersUsed = 0;
+    this.powersUsedByType = {};
+    this.damageDealt = 0;
+    this.healingDone = 0;
+    this.peakManaLevel = 1;
+    this.manaSpent = 0;
     this.paused = false;
     this.screenShake = 0;
     this.targetingMeteor = false;
     this.battleCryTimer = 0;
     this.freezeWaveTimer = 0;
+    this.timeWarpTimer = 0;
+    this.aegisTimer = 0;
+    this.secretUnlockPopupOpen = false;
+    this.secretUnlockTriggeredThisRun = false;
     this.result = null;
     this.aim.active = false;
     for (const u of PLAYER_UNITS) {
       this.unitCooldowns[u.id] = 0;
     }
-    this.powerCooldowns = { meteor: 0, freeze: 0, battle_cry: 0 };
+    for (const p of SPECIAL_POWERS) {
+      this.powerCooldowns[p.id] = 0;
+    }
+  }
+
+  public dismissSecretUnlockPopup(): void {
+    this.secretUnlockPopupOpen = false;
+    this.paused = false;
   }
 
   public setViewportWorldWidth(width: number): void {
@@ -273,7 +328,9 @@ export class CartoonWarsEngine {
     const cost = this.getManaUpgradeCost();
     if (this.mana < cost) return false;
     this.mana -= cost;
+    this.manaSpent += cost;
     this.manaLevel += 1;
+    this.peakManaLevel = Math.max(this.peakManaLevel, this.manaLevel);
     this.maxMana = getMaxManaPool(this.progress.manaEconLevel, this.manaLevel);
     this.manaPerSec = getBaseManaRegen(this.progress.manaEconLevel, this.manaLevel);
     soundFx.playManaUpgrade();
@@ -290,7 +347,10 @@ export class CartoonWarsEngine {
     if (this.mana < def.manaCost) return false;
 
     this.mana -= def.manaCost;
+    this.manaSpent += def.manaCost;
     this.unitCooldowns[unitId] = def.spawnCooldown;
+    this.unitsProduced += 1;
+    this.unitsProducedByType[unitId] = (this.unitsProducedByType[unitId] ?? 0) + 1;
     this.spawnPlayerUnitInternal(unitId, PLAYER_CASTLE_X + 74 + Math.random() * 14);
     soundFx.playSummon(def.tier);
     return true;
@@ -328,6 +388,7 @@ export class CartoonWarsEngine {
     const reload = getBowReloadSec(this.progress.bowReloadLevel) * arrowDef.reloadMult;
     this.bowCooldownMax = reload;
     this.bowCooldown = reload;
+    this.arrowsFired += 1;
 
     const launch = computeParabolicLaunch(
       TURRET_X,
@@ -364,6 +425,7 @@ export class CartoonWarsEngine {
       color: arrowDef.color,
       radius: this.selectedArrow === 'piercing' ? 9 : 7,
       life: 4.5,
+      countedBowHit: false,
     });
 
     soundFx.playBowTwang(this.selectedArrow);
@@ -371,13 +433,15 @@ export class CartoonWarsEngine {
   }
 
   public getMeteorLockedReason(): string | null {
-    if (this.manaLevel < MAX_MANA_LEVEL) {
-      return `Lv.${MAX_MANA_LEVEL} Mana`;
-    }
-    if (this.mana < this.maxMana - 0.5) {
-      return 'Full Mana';
+    if (this.mana < METEOR_MANA_COST) {
+      return `${METEOR_MANA_COST} Mana`;
     }
     return null;
+  }
+
+  private recordPowerUse(powerId: SpecialPowerId): void {
+    this.powersUsed += 1;
+    this.powersUsedByType[powerId] = (this.powersUsedByType[powerId] ?? 0) + 1;
   }
 
   public triggerSpecialPower(powerId: SpecialPowerId, targetWorldX?: number): boolean {
@@ -386,8 +450,9 @@ export class CartoonWarsEngine {
     if (this.powerCooldowns[powerId] > 0) return false;
 
     const def = SPECIAL_POWER_MAP[powerId];
+    const effectiveStage = this.mode === 'endless' ? this.endlessWave : this.stage;
+
     if (powerId === 'meteor') {
-      // Ultimate requirement: Max Mana Level (Lv. 8) + Full Mana Bar
       if (this.getMeteorLockedReason() !== null) {
         this.targetingMeteor = false;
         return false;
@@ -398,8 +463,10 @@ export class CartoonWarsEngine {
       }
       const strikeX = targetWorldX ?? this.getFrontlineX();
       this.targetingMeteor = false;
-      this.mana = 0; // Drains 100% of the maxed-out mana pool
+      this.mana = Math.max(0, this.mana - METEOR_MANA_COST);
+      this.manaSpent += METEOR_MANA_COST;
       this.powerCooldowns.meteor = def.cooldown;
+      this.recordPowerUse('meteor');
       this.launchMeteorStrike(strikeX);
       return true;
     }
@@ -407,7 +474,8 @@ export class CartoonWarsEngine {
     if (powerId === 'freeze') {
       this.powerCooldowns.freeze = def.cooldown;
       this.freezeWaveTimer = 5.0;
-      const frostDmg = 28 + this.stage * 5;
+      this.recordPowerUse('freeze');
+      const frostDmg = 28 + effectiveStage * 5;
       for (const u of this.units) {
         if (u.team === 'enemy' && !u.dying) {
           u.frozenTimer = Math.max(u.frozenTimer, 5.0);
@@ -437,6 +505,7 @@ export class CartoonWarsEngine {
     if (powerId === 'battle_cry') {
       this.powerCooldowns.battle_cry = def.cooldown;
       this.battleCryTimer = 8.0;
+      this.recordPowerUse('battle_cry');
       for (const u of this.units) {
         if (u.team === 'player' && !u.dying) {
           this.spawnRing(u.x, u.y - 24, '#facc15', 38);
@@ -447,7 +516,128 @@ export class CartoonWarsEngine {
       return true;
     }
 
+    if (powerId === 'lightning_storm') {
+      this.powerCooldowns.lightning_storm = def.cooldown;
+      this.recordPowerUse('lightning_storm');
+      const shockDmg = Math.round(165 + effectiveStage * 22 + (this.progress.bowDamageLevel - 1) * 14);
+      const targets = this.units
+        .filter((u) => u.team === 'enemy' && !u.dying)
+        .sort((a, b) => {
+          if (Boolean(a.isBoss) !== Boolean(b.isBoss)) return a.isBoss ? -1 : 1;
+          return a.x - b.x;
+        })
+        .slice(0, 8);
+
+      if (targets.length > 0) {
+        for (const enemy of targets) {
+          this.spawnLightningBolt(enemy.x, enemy.y - 24 * enemy.scale);
+          enemy.frozenTimer = Math.max(enemy.frozenTimer, 1.4);
+          this.applyDamageToUnit(enemy, shockDmg, 68, true, '#facc15');
+          this.spawnRing(enemy.x, enemy.y - 20, '#facc15', 56);
+        }
+      } else {
+        const baseX = this.getFrontlineX();
+        for (let i = 0; i < 4; i += 1) {
+          const sx = Math.max(PLAYER_CASTLE_X + 160, Math.min(ENEMY_CASTLE_X - 160, baseX + (i - 1.5) * 120));
+          this.spawnLightningBolt(sx, GROUND_Y - 12);
+          this.spawnRing(sx, GROUND_Y - 10, '#facc15', 52);
+        }
+      }
+      this.lightningFlash = 0.28;
+      this.screenShake = Math.max(this.screenShake, 0.36);
+      soundFx.playLightningStorm();
+      this.addFloatingText(this.cameraX + this.viewportWorldWidth * 0.5, 200, 'CHAIN LIGHTNING!', '#eab308', 1.5);
+      return true;
+    }
+
+    if (powerId === 'time_warp') {
+      this.powerCooldowns.time_warp = def.cooldown;
+      this.timeWarpTimer = 7.0;
+      this.recordPowerUse('time_warp');
+      // Instantly reset all unit summon cooldowns!
+      for (const u of PLAYER_UNITS) {
+        this.unitCooldowns[u.id] = 0;
+      }
+      this.spawnRing(PLAYER_CASTLE_X + 20, GROUND_Y - 90, '#a855f7', 96);
+      for (const u of this.units) {
+        if (u.team === 'player' && !u.dying) {
+          this.spawnRing(u.x, u.y - 26, '#c084fc', 42);
+        }
+      }
+      soundFx.playTimeWarp();
+      this.addFloatingText(this.cameraX + this.viewportWorldWidth * 0.5, 205, 'CHRONO OVERDRIVE! 2x MANA', '#9333ea', 1.45);
+      return true;
+    }
+
+    if (powerId === 'titan_aegis') {
+      this.powerCooldowns.titan_aegis = def.cooldown;
+      this.aegisTimer = 6.0;
+      this.recordPowerUse('titan_aegis');
+      const castleRepair = Math.min(
+        this.playerCastleMaxHp - this.playerCastleHp,
+        Math.round(this.playerCastleMaxHp * 0.25),
+      );
+      if (castleRepair > 0) {
+        this.playerCastleHp += castleRepair;
+        this.healingDone += castleRepair;
+        this.addFloatingText(PLAYER_CASTLE_X + 20, GROUND_Y - 155, `+${castleRepair} HP`, '#10b981', 1.25);
+      }
+      this.spawnRing(PLAYER_CASTLE_X + 20, GROUND_Y - 80, '#10b981', 110);
+      for (const u of this.units) {
+        if (u.team === 'player' && !u.dying) {
+          const healAmt = Math.max(0, u.maxHp - u.hp);
+          if (healAmt > 0) {
+            u.hp = u.maxHp;
+            this.healingDone += healAmt;
+            this.addFloatingText(u.x, u.y - 54 * u.scale, `+${healAmt}`, '#10b981', 1.0);
+          }
+          this.spawnRing(u.x, u.y - 24, '#34d399', 46);
+        }
+      }
+      soundFx.playDivineAegis();
+      this.addFloatingText(this.cameraX + this.viewportWorldWidth * 0.5, 205, 'DIVINE AEGIS! SHIELD & HEAL', '#059669', 1.45);
+      return true;
+    }
+
     return false;
+  }
+
+  private spawnLightningBolt(targetX: number, targetY: number): void {
+    const segments = 7;
+    const startX = targetX + (Math.random() - 0.5) * 90;
+    const startY = -20;
+    const points: Array<{ x: number; y: number }> = [{ x: startX, y: startY }];
+    for (let i = 1; i < segments; i += 1) {
+      const t = i / segments;
+      const jitter = (Math.random() - 0.5) * 58;
+      points.push({
+        x: startX + (targetX - startX) * t + jitter,
+        y: startY + (targetY - startY) * t,
+      });
+    }
+    points.push({ x: targetX, y: targetY });
+    this.lightningBolts.push({
+      targetX,
+      targetY,
+      points,
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    for (let i = 0; i < 8; i += 1) {
+      this.particles.push({
+        x: targetX,
+        y: targetY,
+        vx: (Math.random() - 0.5) * 260,
+        vy: -Math.random() * 190 - 40,
+        gravity: 460,
+        size: 5 + Math.random() * 4,
+        color: i % 2 === 0 ? '#facc15' : '#fef08a',
+        alpha: 1,
+        life: 0.4,
+        maxLife: 0.4,
+        shape: 'star',
+      });
+    }
   }
 
   public cancelMeteorTargeting(): void {
@@ -455,8 +645,9 @@ export class CartoonWarsEngine {
   }
 
   private launchMeteorStrike(centerX: number): void {
+    const effectiveStage = this.mode === 'endless' ? this.endlessWave : this.stage;
     const clampedX = Math.max(PLAYER_CASTLE_X + 160, Math.min(BOW_MAX_TARGET_X - 40, centerX));
-    const dmg = Math.round(145 + this.stage * 18 + (this.progress.bowDamageLevel - 1) * 12);
+    const dmg = Math.round(145 + effectiveStage * 18 + (this.progress.bowDamageLevel - 1) * 12);
     for (let i = 0; i < 4; i += 1) {
       const offset = (i - 1.5) * 86 + (Math.random() - 0.5) * 26;
       const targetX = Math.max(PLAYER_CASTLE_X + 140, Math.min(BOW_MAX_TARGET_X, clampedX + offset));
@@ -481,7 +672,7 @@ export class CartoonWarsEngine {
     }
     soundFx.playMeteorUltimate();
     this.screenShake = 0.4;
-    this.addFloatingText(clampedX, 195, 'METEOR ULTIMATE!', '#ea580c', 1.55);
+    this.addFloatingText(clampedX, 195, 'METEOR STRIKE!', '#ea580c', 1.55);
   }
 
   private spawnPlayerUnitInternal(unitId: PlayerUnitId, x: number): BattleUnit {
@@ -588,6 +779,14 @@ export class CartoonWarsEngine {
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - clampedDt);
     }
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - clampedDt);
+    }
+    if (this.lightningBolts.length > 0) {
+      this.lightningBolts = this.lightningBolts
+        .map((b) => ({ ...b, life: b.life - clampedDt }))
+        .filter((b) => b.life > 0);
+    }
 
     if (this.result && !this.isDemoSkirmish) {
       this.updateParticles(clampedDt);
@@ -599,24 +798,28 @@ export class CartoonWarsEngine {
 
     // Regenerate Mana & Cooldowns
     if (!this.isDemoSkirmish) {
-      this.mana = Math.min(this.maxMana, this.mana + this.manaPerSec * dt);
+      const manaMult = this.timeWarpTimer > 0 ? 2 : 1;
+      this.mana = Math.min(this.maxMana, this.mana + this.manaPerSec * manaMult * dt);
       if (this.bowCooldown > 0) this.bowCooldown = Math.max(0, this.bowCooldown - dt);
       for (const u of PLAYER_UNITS) {
         if (this.unitCooldowns[u.id] > 0) {
           this.unitCooldowns[u.id] = Math.max(0, this.unitCooldowns[u.id] - dt);
         }
       }
-      for (const key of ['meteor', 'freeze', 'battle_cry'] as SpecialPowerId[]) {
-        if (this.powerCooldowns[key] > 0) {
-          this.powerCooldowns[key] = Math.max(0, this.powerCooldowns[key] - dt);
+      for (const p of SPECIAL_POWERS) {
+        if (this.powerCooldowns[p.id] > 0) {
+          this.powerCooldowns[p.id] = Math.max(0, this.powerCooldowns[p.id] - dt);
         }
       }
       if (this.battleCryTimer > 0) this.battleCryTimer = Math.max(0, this.battleCryTimer - dt);
       if (this.freezeWaveTimer > 0) this.freezeWaveTimer = Math.max(0, this.freezeWaveTimer - dt);
+      if (this.timeWarpTimer > 0) this.timeWarpTimer = Math.max(0, this.timeWarpTimer - dt);
+      if (this.aegisTimer > 0) this.aegisTimer = Math.max(0, this.aegisTimer - dt);
     }
 
     // Spawners
     this.updateSpawners(dt);
+    if (this.paused && !this.isDemoSkirmish) return;
 
     // Units AI, Movement & Combat
     this.updateUnits(dt);
@@ -673,6 +876,7 @@ export class CartoonWarsEngine {
     if (this.mode === 'endless') {
       this.endlessWaveTimer += dt;
       if (this.endlessWaveTimer >= 24) {
+        const completedWave = this.endlessWave;
         this.endlessWaveTimer = 0;
         this.endlessWave += 1;
         this.bossSpawnedForStage = false;
@@ -683,6 +887,21 @@ export class CartoonWarsEngine {
           '#ea580c',
           1.45,
         );
+
+        // Secret Vault unlock: completing Wave 100 in Endless on Normal or Hard
+        if (
+          completedWave === SECRET_ENDLESS_WAVE_GOAL &&
+          this.progress.difficulty !== 'easy' &&
+          !this.progress.secretUnlocked &&
+          !this.secretUnlockTriggeredThisRun
+        ) {
+          this.secretUnlockTriggeredThisRun = true;
+          this.paused = true;
+          this.secretUnlockPopupOpen = true;
+          soundFx.playSecretUnlock();
+          this.onSecretUnlock?.();
+          return;
+        }
       }
     }
 
@@ -758,10 +977,11 @@ export class CartoonWarsEngine {
 
       const freezeFactor = u.frozenTimer > 0 ? 0.25 : 1.0;
       const crySpeedFactor = u.team === 'player' && this.battleCryTimer > 0 ? 1.35 : 1.0;
+      const warpSpeedFactor = u.team === 'player' && this.timeWarpTimer > 0 ? 1.6 : 1.0;
       const cryDmgFactor = u.team === 'player' && this.battleCryTimer > 0 ? 1.45 : 1.0;
 
       if (u.attackTimer > 0) {
-        u.attackTimer = Math.max(0, u.attackTimer - dt * freezeFactor * crySpeedFactor);
+        u.attackTimer = Math.max(0, u.attackTimer - dt * freezeFactor * crySpeedFactor * warpSpeedFactor);
       }
 
       // Angel Cleric support logic
@@ -778,6 +998,9 @@ export class CartoonWarsEngine {
             const healed = Math.min(ally.maxHp - ally.hp, u.healAmount);
             if (healed > 0) {
               ally.hp += healed;
+              if (u.team === 'player' && !this.isDemoSkirmish) {
+                this.healingDone += healed;
+              }
               this.addFloatingText(ally.x, ally.y - 54 * ally.scale, `+${healed}`, '#16a34a', 0.95);
               this.spawnRing(ally.x, ally.y - 26, '#4ade80', 28);
             }
@@ -785,8 +1008,8 @@ export class CartoonWarsEngine {
           soundFx.playHeal();
         } else if (Math.abs(desiredX - u.x) > 22) {
           const dir = desiredX > u.x ? 1 : -1;
-          u.x += dir * u.speed * freezeFactor * dt;
-          u.walkPhase += dt * 6 * freezeFactor;
+          u.x += dir * u.speed * freezeFactor * warpSpeedFactor * dt;
+          u.walkPhase += dt * 6 * freezeFactor * warpSpeedFactor;
         }
         continue;
       }
@@ -816,8 +1039,8 @@ export class CartoonWarsEngine {
         }
       } else {
         const dir = u.team === 'player' ? 1 : -1;
-        u.x += dir * u.speed * freezeFactor * dt;
-        u.walkPhase += dt * (u.speed / 12) * freezeFactor;
+        u.x += dir * u.speed * freezeFactor * warpSpeedFactor * dt;
+        u.walkPhase += dt * (u.speed / 12) * freezeFactor * warpSpeedFactor;
       }
     }
 
@@ -996,18 +1219,35 @@ export class CartoonWarsEngine {
     customTextColor?: string,
   ): void {
     if (target.dying) return;
-    target.hp -= damage;
+    let effectiveDamage = damage;
+    let effectiveKnockback = knockback;
+    if (target.team === 'player' && this.aegisTimer > 0) {
+      effectiveDamage = Math.max(1, Math.round(damage * 0.2));
+      effectiveKnockback = 0;
+    }
+    target.hp -= effectiveDamage;
     target.hitFlash = 0.12;
-    const kb = knockback * (1 - target.knockbackResist);
+    if (target.team === 'enemy' && !this.isDemoSkirmish) {
+      this.damageDealt += Math.max(0, Math.round(effectiveDamage));
+    }
+    const kb = effectiveKnockback * (1 - target.knockbackResist);
     if (kb > 4) {
       target.vx += (target.team === 'enemy' ? 1 : -1) * kb * 3.1;
     }
 
-    const color = customTextColor ?? (isCrit ? '#facc15' : target.team === 'enemy' ? '#ffffff' : '#ef4444');
+    const color =
+      customTextColor ??
+      (target.team === 'player' && this.aegisTimer > 0
+        ? '#34d399'
+        : isCrit
+          ? '#facc15'
+          : target.team === 'enemy'
+            ? '#ffffff'
+            : '#ef4444');
     this.addFloatingText(
       target.x + (Math.random() - 0.5) * 16,
       target.y - 54 * target.scale,
-      isCrit ? `${damage}!` : `${damage}`,
+      isCrit ? `${effectiveDamage}!` : `${effectiveDamage}`,
       color,
       isCrit ? 1.25 : 0.95,
     );
@@ -1042,12 +1282,16 @@ export class CartoonWarsEngine {
     unit.deathVx = (unit.team === 'enemy' ? 1 : -1) * (85 + Math.random() * 65);
     unit.deathVy = -170 - Math.random() * 80;
 
-    if (unit.team === 'enemy' && !this.isDemoSkirmish) {
-      this.kills += 1;
-      if (unit.isBoss) this.bossesDefeated += 1;
-      if (awardGold && unit.goldReward > 0) {
-        this.battleGoldEarned += unit.goldReward;
-        this.addFloatingText(unit.x, unit.y - 72 * unit.scale, `+${unit.goldReward}g`, '#eab308', 1.05);
+    if (!this.isDemoSkirmish) {
+      if (unit.team === 'enemy') {
+        this.kills += 1;
+        if (unit.isBoss) this.bossesDefeated += 1;
+        if (awardGold && unit.goldReward > 0) {
+          this.battleGoldEarned += unit.goldReward;
+          this.addFloatingText(unit.x, unit.y - 72 * unit.scale, `+${unit.goldReward}g`, '#eab308', 1.05);
+        }
+      } else {
+        this.unitsLost += 1;
       }
     }
   }
@@ -1055,14 +1299,33 @@ export class CartoonWarsEngine {
   private damageCastle(side: 'player' | 'enemy', damage: number): void {
     if (this.isDemoSkirmish) return;
     if (side === 'player') {
-      this.playerCastleHp = Math.max(0, this.playerCastleHp - damage);
-      this.addFloatingText(PLAYER_CASTLE_X + 20, GROUND_Y - 125, `-${damage}`, '#ef4444', 1.15);
+      const effectiveDamage = this.aegisTimer > 0 ? Math.max(1, Math.round(damage * 0.2)) : damage;
+      this.playerCastleHp = Math.max(0, this.playerCastleHp - effectiveDamage);
+      this.addFloatingText(
+        PLAYER_CASTLE_X + 20,
+        GROUND_Y - 125,
+        `-${effectiveDamage}`,
+        this.aegisTimer > 0 ? '#34d399' : '#ef4444',
+        1.15,
+      );
     } else if (this.mode === 'campaign') {
       this.enemyCastleHp = Math.max(0, this.enemyCastleHp - damage);
+      this.damageDealt += Math.max(0, Math.round(damage));
       this.addFloatingText(ENEMY_CASTLE_X - 20, GROUND_Y - 125, `-${damage}`, '#f97316', 1.15);
     }
     this.screenShake = Math.max(this.screenShake, 0.14);
     soundFx.playCastleHit();
+  }
+
+  private markBowHitIfTurretArrow(p: Projectile): void {
+    if (
+      !this.isDemoSkirmish &&
+      !p.countedBowHit &&
+      (p.kind === 'arrow_standard' || p.kind === 'arrow_piercing' || p.kind === 'arrow_explosive')
+    ) {
+      p.countedBowHit = true;
+      this.arrowHits += 1;
+    }
   }
 
   private updateProjectiles(dt: number): void {
@@ -1107,6 +1370,7 @@ export class CartoonWarsEngine {
         const hitH = 34 * u.scale + p.radius;
         if (Math.abs(p.x - u.x) <= hitW && Math.abs(p.y - unitCenterY) <= hitH) {
           p.hitUids.push(u.uid);
+          this.markBowHitIfTurretArrow(p);
           if (p.splashRadius > 0) {
             this.detonateSplash(p);
             consumed = true;
@@ -1198,11 +1462,16 @@ export class CartoonWarsEngine {
   }
 
   private detonateSplash(p: Projectile): void {
+    let hitAny = false;
     for (const u of this.units) {
       if (u.dying || u.team === p.team) continue;
       if (Math.abs(u.x - p.x) <= p.splashRadius) {
+        hitAny = true;
         this.applyDamageToUnit(u, p.damage, p.knockback, p.kind === 'meteor');
       }
+    }
+    if (hitAny) {
+      this.markBowHitIfTurretArrow(p);
     }
     this.spawnExplosionParticles(p.x, Math.min(GROUND_Y - 6, p.y), p.color, p.kind === 'meteor' ? 20 : 12, p.splashRadius);
     soundFx.playExplosion(p.kind === 'meteor');
@@ -1316,19 +1585,22 @@ export class CartoonWarsEngine {
   }
 
   private finishBattle(outcome: 'victory' | 'defeat'): void {
+    const diff = DIFFICULTIES[this.progress.difficulty];
     const cfg = getStageConfig(this.stage, this.progress.difficulty);
+    const effectiveStage = this.mode === 'endless' ? this.endlessWave : this.stage;
+    const stageMeta = getStageMeta(effectiveStage);
     let stageBonus = 0;
     let hpBonus = 0;
     let timeBonus = 0;
 
     if (outcome === 'victory') {
       stageBonus = cfg.stageBonusGold;
-      hpBonus = Math.round((this.playerCastleHp / this.playerCastleMaxHp) * 55);
-      timeBonus = Math.max(0, Math.round(Math.max(0, 140 - this.elapsedSec) * 0.45));
+      hpBonus = Math.round((this.playerCastleHp / Math.max(1, this.playerCastleMaxHp)) * 55 * diff.goldMult);
+      timeBonus = Math.max(0, Math.round(Math.max(0, 140 - this.elapsedSec) * 0.45 * diff.goldMult));
       soundFx.playVictory();
     } else {
       if (this.mode === 'endless') {
-        stageBonus = Math.round(this.endlessWave * 28);
+        stageBonus = Math.round(this.endlessWave * 28 * diff.goldMult);
       }
       soundFx.playDefeat();
     }
@@ -1336,18 +1608,40 @@ export class CartoonWarsEngine {
     const totalGold = this.battleGoldEarned + stageBonus + hpBonus + timeBonus;
     const isNewBest = this.mode === 'endless' && this.endlessWave > this.progress.bestEndlessWave;
 
+    const stats: MatchStats = {
+      unitsProduced: this.unitsProduced,
+      unitsProducedByType: { ...this.unitsProducedByType },
+      unitsLost: this.unitsLost,
+      enemiesDefeated: this.kills,
+      bossesDefeated: this.bossesDefeated,
+      arrowsFired: this.arrowsFired,
+      arrowHits: this.arrowHits,
+      powersUsed: this.powersUsed,
+      powersUsedByType: { ...this.powersUsedByType },
+      damageDealt: this.damageDealt,
+      healingDone: this.healingDone,
+      peakManaLevel: this.peakManaLevel,
+      manaSpent: this.manaSpent,
+      castleHpRemaining: Math.ceil(this.playerCastleHp),
+      castleMaxHp: this.playerCastleMaxHp,
+    };
+
     this.result = {
       outcome,
       mode: this.mode,
       stage: this.stage,
       endlessWave: this.endlessWave,
+      stageName: stageMeta.name,
+      difficulty: this.progress.difficulty,
       goldEarned: totalGold,
+      killGold: this.battleGoldEarned,
       stageBonus,
       hpBonus,
       timeBonus,
       kills: this.kills,
       elapsedSec: this.elapsedSec,
       isNewBest,
+      stats,
     };
 
     this.onBattleEnd?.(this.result);
@@ -1381,7 +1675,7 @@ export class CartoonWarsEngine {
       manaLevel: this.manaLevel,
       maxManaLevel: MAX_MANA_LEVEL,
       manaUpgradeCost: this.getManaUpgradeCost(),
-      manaPerSec: this.manaPerSec,
+      manaPerSec: Number((this.manaPerSec * (this.timeWarpTimer > 0 ? 2 : 1)).toFixed(1)),
       gold: this.progress.gold + this.battleGoldEarned,
       battleGoldEarned: this.battleGoldEarned,
       kills: this.kills,
@@ -1402,6 +1696,9 @@ export class CartoonWarsEngine {
       targetingMeteor: this.targetingMeteor,
       battleCryTimer: this.battleCryTimer,
       freezeWaveTimer: this.freezeWaveTimer,
+      timeWarpTimer: this.timeWarpTimer,
+      aegisTimer: this.aegisTimer,
+      secretUnlockPopupOpen: this.secretUnlockPopupOpen,
       stageName: stageMeta.name,
       chapterName: stageMeta.chapterName,
       bossActive,

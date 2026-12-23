@@ -8,12 +8,14 @@ import {
   CoinIcon,
   CrownIcon,
   GearIcon,
+  HistoryIcon,
   MusicOffIcon,
   MusicOnIcon,
   PlayIcon,
   ShopIcon,
   SoundOffIcon,
   SoundOnIcon,
+  SparkStarIcon,
 } from './Icons';
 
 export function navigateToHub(): void {
@@ -52,6 +54,7 @@ export function navigateToHub(): void {
 
 interface TitleScreenProps {
   progress: SaveProgress;
+  matchCount: number;
   unlockAllStages: boolean;
   soundEnabled: boolean;
   musicEnabled: boolean;
@@ -61,11 +64,13 @@ interface TitleScreenProps {
   onSelectStage: (stage: number) => void;
   onStartBattle: (mode: GameMode, stage: number) => void;
   onOpenShop: () => void;
+  onOpenHistory: () => void;
   onOpenSettings: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   progress,
+  matchCount,
   unlockAllStages,
   soundEnabled,
   musicEnabled,
@@ -75,6 +80,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSelectStage,
   onStartBattle,
   onOpenShop,
+  onOpenHistory,
   onOpenSettings,
 }) => {
   const maxSelectableStage = unlockAllStages
@@ -220,8 +226,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <ShopIcon size={17} />
               <span>Upgrade Shop</span>
+              {progress.secretUnlocked && !progress.secretTabSeen && (
+                <span className="shop-new-dot" title="New secret section unlocked!">
+                  <SparkStarIcon size={13} />
+                </span>
+              )}
             </button>
           </div>
+
+          <button
+            type="button"
+            className="comic-btn history-btn"
+            onClick={onOpenHistory}
+          >
+            <HistoryIcon size={17} />
+            <span>Match History</span>
+            {matchCount > 0 && <span className="history-count-pill">{matchCount}</span>}
+          </button>
         </div>
       </div>
     </div>

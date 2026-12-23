@@ -387,16 +387,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="guide-card">
-                <h3>Mana, Upgrades &amp; Meteor Ultimate</h3>
+                <h3>Mana, Upgrades &amp; Special Powers</h3>
                 <ul>
                   <li>
                     <strong>Mana Upgrade (Bottom-Left):</strong> Upgrade your Mana Level up to Lv. 8 during a match for faster
                     mana regen and a larger pool.
                   </li>
                   <li>
-                    <strong>Meteor Strike (ULTIMATE):</strong> Unlocked once you reach <strong>Max Mana Level (Lv. 8)</strong>{' '}
-                    and fill your Mana bar to <strong>100%</strong>. Casting drains your full mana bar for a devastating meteor
-                    barrage!
+                    <strong>Meteor Strike:</strong> Costs <strong>400 Mana</strong> to unleash a devastating meteor barrage
+                    wherever you tap on the battlefield!
                   </li>
                   <li>
                     <strong>Tactical Powers &amp; Arrows:</strong> Unlock <em>Piercing Bolts</em>, <em>Fire Arrows</em>,{' '}
@@ -410,7 +409,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <ul>
                   <li>Put <strong>Shield Knights</strong> in front to soak hits while <strong>Archers</strong> and <strong>Mages</strong> deal safe damage behind them.</li>
                   <li>Snipe <strong>Orange Bombers</strong> with your castle bow before they reach your frontline!</li>
-                  <li>Upgrade Mana Level early in tough stages to summon Giant Mechs or charge the Meteor Ultimate.</li>
+                  <li>Upgrade Mana Level early in tough stages to summon Giant Mechs or afford a 400-Mana Meteor Strike.</li>
                 </ul>
               </div>
             </div>

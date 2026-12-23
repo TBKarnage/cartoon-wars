@@ -1,4 +1,4 @@
-export type ScreenMode = 'title' | 'battle' | 'shop';
+export type ScreenMode = 'title' | 'battle' | 'shop' | 'history';
 
 export type DifficultyId = 'easy' | 'normal' | 'hard';
 
@@ -25,7 +25,13 @@ export type EnemyUnitId =
 
 export type ArrowTypeId = 'standard' | 'piercing' | 'explosive';
 
-export type SpecialPowerId = 'meteor' | 'freeze' | 'battle_cry';
+export type SpecialPowerId =
+  | 'meteor'
+  | 'freeze'
+  | 'battle_cry'
+  | 'lightning_storm'
+  | 'time_warp'
+  | 'titan_aegis';
 
 export type CosmeticThemeId =
   | 'sketchbook'
@@ -99,8 +105,10 @@ export interface SpecialPowerDef {
   description: string;
   unlockCost: number;
   cooldown: number; // sec
+  manaCost?: number;
   color: string;
   isUltimate?: boolean;
+  secretOnly?: boolean;
 }
 
 export interface CosmeticThemeDef {
@@ -138,10 +146,10 @@ export interface SaveProgress {
   selectedStage: number; // 1..20
   bestEndlessWave: number;
   difficulty: DifficultyId;
-  castleHpLevel: number; // 1..15
-  manaEconLevel: number; // 1..15
-  bowDamageLevel: number; // 1..15
-  bowReloadLevel: number; // 1..15
+  castleHpLevel: number; // 1..15 (up to 30 with secret vault)
+  manaEconLevel: number; // 1..15 (up to 30 with secret vault)
+  bowDamageLevel: number; // 1..15 (up to 30 with secret vault)
+  bowReloadLevel: number; // 1..15 (up to 30 with secret vault)
   unlockedUnits: PlayerUnitId[];
   unitLevels: Record<PlayerUnitId, number>;
   unlockedArrows: ArrowTypeId[];
@@ -149,6 +157,8 @@ export interface SaveProgress {
   unlockedPowers: SpecialPowerId[];
   unlockedThemes: CosmeticThemeId[];
   selectedTheme: CosmeticThemeId;
+  secretUnlocked: boolean;
+  secretTabSeen: boolean;
   stats: {
     totalKills: number;
     totalVictories: number;
@@ -213,6 +223,7 @@ export interface Projectile {
   color: string;
   radius: number;
   life: number;
+  countedBowHit?: boolean;
 }
 
 export interface Particle {
@@ -240,18 +251,66 @@ export interface FloatingText {
   maxLife: number;
 }
 
+export interface LightningBoltEffect {
+  targetX: number;
+  targetY: number;
+  points: Array<{ x: number; y: number }>;
+  life: number;
+  maxLife: number;
+}
+
+export interface MatchStats {
+  unitsProduced: number;
+  unitsProducedByType: Partial<Record<PlayerUnitId, number>>;
+  unitsLost: number;
+  enemiesDefeated: number;
+  bossesDefeated: number;
+  arrowsFired: number;
+  arrowHits: number;
+  powersUsed: number;
+  powersUsedByType: Partial<Record<SpecialPowerId, number>>;
+  damageDealt: number;
+  healingDone: number;
+  peakManaLevel: number;
+  manaSpent: number;
+  castleHpRemaining: number;
+  castleMaxHp: number;
+}
+
 export interface BattleResult {
   outcome: 'victory' | 'defeat';
   mode: GameMode;
   stage: number;
   endlessWave: number;
+  stageName: string;
+  difficulty: DifficultyId;
   goldEarned: number;
+  killGold: number;
   stageBonus: number;
   hpBonus: number;
   timeBonus: number;
   kills: number;
   elapsedSec: number;
   isNewBest?: boolean;
+  stats: MatchStats;
+}
+
+export interface MatchRecord {
+  id: string;
+  playedAt: string;
+  outcome: 'victory' | 'defeat';
+  mode: GameMode;
+  stage: number;
+  endlessWave: number;
+  stageName: string;
+  difficulty: DifficultyId;
+  elapsedSec: number;
+  goldEarned: number;
+  killGold: number;
+  stageBonus: number;
+  hpBonus: number;
+  timeBonus: number;
+  stats: MatchStats;
 }
 
 export interface BattleHudSnapshot {
@@ -289,6 +348,9 @@ export interface BattleHudSnapshot {
   targetingMeteor: boolean;
   battleCryTimer: number;
   freezeWaveTimer: number;
+  timeWarpTimer: number;
+  aegisTimer: number;
+  secretUnlockPopupOpen: boolean;
   stageName: string;
   chapterName: string;
   bossActive: { name: string; hp: number; maxHp: number; color: string } | null;

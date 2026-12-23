@@ -1,10 +1,12 @@
 import { APP_DEFAULT_SETTINGS, type AppSettings } from '../config/appDefaults';
 import { createDefaultProgress } from './data';
-import type { FeedbackReport, SaveProgress } from './types';
+import type { FeedbackReport, MatchRecord, SaveProgress } from './types';
 
 const PROGRESS_KEY = 'cartoon_wars_progress_v1';
 const SETTINGS_KEY = 'cartoon_wars_settings_v1';
 const FEEDBACK_KEY = 'cartoon_wars_feedback_v1';
+const MATCH_HISTORY_KEY = 'cartoon_wars_match_history_v1';
+export const MAX_SAVED_MATCHES = 60;
 
 function safeGet(key: string): string | null {
   try {
@@ -31,6 +33,9 @@ export function loadProgress(): SaveProgress {
     return {
       ...defaults,
       ...parsed,
+      // Secret vault must only unlock on live Wave 100 completion, never inferred from legacy bestEndlessWave
+      secretUnlocked: parsed.secretUnlocked === true,
+      secretTabSeen: parsed.secretTabSeen === true,
       unitLevels: {
         ...defaults.unitLevels,
         ...parsed.unitLevels,
@@ -100,6 +105,42 @@ export function saveFeedbackReports(reports: FeedbackReport[]): void {
   safeSet(FEEDBACK_KEY, JSON.stringify(reports));
 }
 
+export function loadMatchHistory(): MatchRecord[] {
+  const raw = safeGet(MATCH_HISTORY_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MatchRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMatchHistory(records: MatchRecord[]): void {
+  const trimmed = records.slice(0, MAX_SAVED_MATCHES);
+  safeSet(MATCH_HISTORY_KEY, JSON.stringify(trimmed));
+}
+
+export function appendMatchRecord(record: MatchRecord, existing?: MatchRecord[]): MatchRecord[] {
+  const list = existing ?? loadMatchHistory();
+  const next = [record, ...list].slice(0, MAX_SAVED_MATCHES);
+  saveMatchHistory(next);
+  return next;
+}
+
+export function clearMatchHistory(): MatchRecord[] {
+  saveMatchHistory([]);
+  return [];
+}
+
+export function getMatchHistoryByteSize(records: MatchRecord[]): number {
+  try {
+    return new TextEncoder().encode(JSON.stringify(records)).length;
+  } catch {
+    return JSON.stringify(records).length;
+  }
+}
+
 export function encodeSaveBackup(progress: SaveProgress): string {
   const json = JSON.stringify({ v: 1, progress });
   const bytes = new TextEncoder().encode(json);
@@ -126,6 +167,8 @@ export function decodeSaveBackup(code: string): SaveProgress | null {
     return {
       ...defaults,
       ...parsed.progress,
+      secretUnlocked: parsed.progress.secretUnlocked === true,
+      secretTabSeen: parsed.progress.secretTabSeen === true,
       unitLevels: {
         ...defaults.unitLevels,
         ...parsed.progress.unitLevels,

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BattleHud } from './components/BattleHud';
+import { MatchHistoryScreen } from './components/MatchHistoryScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { UpgradeShop } from './components/UpgradeShop';
@@ -8,17 +9,22 @@ import { getGenreForStage, soundFx } from './game/audio';
 import { preloadStageBackground } from './game/backgrounds';
 import {
   ARROW_TYPE_MAP,
+  BASE_UPGRADE_CAP,
   COSMETIC_THEME_MAP,
   MAX_CAMPAIGN_STAGE,
   PLAYER_UNITS,
   PLAYER_UNIT_MAP,
+  SECRET_UPGRADE_CAP,
   SPECIAL_POWER_MAP,
   getUpgradeCost,
 } from './game/data';
 import { CartoonWarsEngine } from './game/engine';
 import { computeViewport, renderBattleCanvas } from './game/renderer';
 import {
+  appendMatchRecord,
+  clearMatchHistory,
   loadFeedbackReports,
+  loadMatchHistory,
   loadProgress,
   loadSettings,
   resetProgress,
@@ -34,6 +40,7 @@ import type {
   DifficultyId,
   FeedbackReport,
   GameMode,
+  MatchRecord,
   PlayerUnitId,
   SaveProgress,
   ScreenMode,
@@ -45,6 +52,7 @@ export const App: React.FC = () => {
   const [progress, setProgress] = useState<SaveProgress>(() => loadProgress());
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [reports, setReports] = useState<FeedbackReport[]>(() => loadFeedbackReports());
+  const [matchHistory, setMatchHistory] = useState<MatchRecord[]>(() => loadMatchHistory());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewTheme, setPreviewTheme] = useState<CosmeticThemeId | null>(null);
 
@@ -75,16 +83,60 @@ export const App: React.FC = () => {
         stats: {
           totalKills: prev.stats.totalKills + result.kills,
           totalVictories: prev.stats.totalVictories + (result.outcome === 'victory' ? 1 : 0),
-          totalBossesDefeated: prev.stats.totalBossesDefeated + (engineRef.current?.bossesDefeated ?? 0),
+          totalBossesDefeated: prev.stats.totalBossesDefeated + result.stats.bossesDefeated,
         },
       };
+      saveProgress(next);
+      return next;
+    });
+
+    const record: MatchRecord = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      playedAt: new Date().toISOString(),
+      outcome: result.outcome,
+      mode: result.mode,
+      stage: result.stage,
+      endlessWave: result.endlessWave,
+      stageName: result.stageName,
+      difficulty: result.difficulty,
+      elapsedSec: result.elapsedSec,
+      goldEarned: result.goldEarned,
+      killGold: result.killGold,
+      stageBonus: result.stageBonus,
+      hpBonus: result.hpBonus,
+      timeBonus: result.timeBonus,
+      stats: result.stats,
+    };
+    setMatchHistory((prev) => appendMatchRecord(record, prev));
+  }, []);
+
+  const handleSecretUnlock = useCallback(() => {
+    setProgress((prev) => {
+      if (prev.secretUnlocked) return prev;
+      const next: SaveProgress = {
+        ...prev,
+        secretUnlocked: true,
+        secretTabSeen: false,
+      };
+      saveProgress(next);
+      return next;
+    });
+    if (engineRef.current) {
+      setHud(engineRef.current.getHudSnapshot());
+    }
+  }, []);
+
+  const handleMarkSecretTabSeen = useCallback(() => {
+    setProgress((prev) => {
+      if (!prev.secretUnlocked || prev.secretTabSeen) return prev;
+      const next: SaveProgress = { ...prev, secretTabSeen: true };
       saveProgress(next);
       return next;
     });
   }, []);
 
   if (!engineRef.current) {
-    const eng = new CartoonWarsEngine(progress, handleBattleEnd);
+    const eng = new CartoonWarsEngine(progress, handleBattleEnd, handleSecretUnlock);
     eng.startTitleSkirmish();
     engineRef.current = eng;
   }
@@ -210,6 +262,7 @@ export const App: React.FC = () => {
 
       if (screen !== 'battle') return;
       const eng = engineRef.current!;
+      if (eng.secretUnlockPopupOpen) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -253,8 +306,8 @@ export const App: React.FC = () => {
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
     return {
-      x: localX / vp.scale + eng.cameraX,
-      y: localY / vp.scale,
+      x: (localX - vp.offsetX) / vp.scale + eng.cameraX,
+      y: (localY - vp.offsetY) / vp.scale,
     };
   };
 
@@ -333,6 +386,11 @@ export const App: React.FC = () => {
     setScreen('shop');
   };
 
+  const openHistory = () => {
+    engineRef.current?.startTitleSkirmish();
+    setScreen('history');
+  };
+
   // Upgrade Shop actions
   const spendGoldAndUpdate = (cost: number, updater: (prev: SaveProgress) => SaveProgress) => {
     setProgress((prev) => {
@@ -342,27 +400,36 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleUpgradeCastle = () => {
+  const resolveAllowedCap = (requestedMax?: number) => {
+    const cap = requestedMax ?? BASE_UPGRADE_CAP;
+    return progress.secretUnlocked ? Math.min(SECRET_UPGRADE_CAP, cap) : Math.min(BASE_UPGRADE_CAP, cap);
+  };
+
+  const handleUpgradeCastle = (maxLevel?: number) => {
+    const cap = resolveAllowedCap(maxLevel);
+    if (progress.castleHpLevel >= cap) return;
     const cost = getUpgradeCost(65, progress.castleHpLevel);
-    if (progress.castleHpLevel >= 15) return;
     spendGoldAndUpdate(cost, (p) => ({ ...p, castleHpLevel: p.castleHpLevel + 1 }));
   };
 
-  const handleUpgradeMana = () => {
+  const handleUpgradeMana = (maxLevel?: number) => {
+    const cap = resolveAllowedCap(maxLevel);
+    if (progress.manaEconLevel >= cap) return;
     const cost = getUpgradeCost(75, progress.manaEconLevel);
-    if (progress.manaEconLevel >= 15) return;
     spendGoldAndUpdate(cost, (p) => ({ ...p, manaEconLevel: p.manaEconLevel + 1 }));
   };
 
-  const handleUpgradeBowDmg = () => {
+  const handleUpgradeBowDmg = (maxLevel?: number) => {
+    const cap = resolveAllowedCap(maxLevel);
+    if (progress.bowDamageLevel >= cap) return;
     const cost = getUpgradeCost(60, progress.bowDamageLevel);
-    if (progress.bowDamageLevel >= 15) return;
     spendGoldAndUpdate(cost, (p) => ({ ...p, bowDamageLevel: p.bowDamageLevel + 1 }));
   };
 
-  const handleUpgradeBowReload = () => {
+  const handleUpgradeBowReload = (maxLevel?: number) => {
+    const cap = resolveAllowedCap(maxLevel);
+    if (progress.bowReloadLevel >= cap) return;
     const cost = getUpgradeCost(70, progress.bowReloadLevel);
-    if (progress.bowReloadLevel >= 15) return;
     spendGoldAndUpdate(cost, (p) => ({ ...p, bowReloadLevel: p.bowReloadLevel + 1 }));
   };
 
@@ -375,10 +442,11 @@ export const App: React.FC = () => {
     }));
   };
 
-  const handleUpgradeUnit = (id: PlayerUnitId) => {
+  const handleUpgradeUnit = (id: PlayerUnitId, maxLevel?: number) => {
     const def = PLAYER_UNIT_MAP[id];
     const lv = progress.unitLevels[id] ?? 1;
-    if (lv >= 15) return;
+    const cap = resolveAllowedCap(maxLevel);
+    if (lv >= cap) return;
     const cost = getUpgradeCost(45 + def.tier * 18, lv);
     spendGoldAndUpdate(cost, (p) => ({
       ...p,
@@ -403,6 +471,7 @@ export const App: React.FC = () => {
   const handleUnlockPower = (id: SpecialPowerId) => {
     if (progress.unlockedPowers.includes(id)) return;
     const def = SPECIAL_POWER_MAP[id];
+    if (def.secretOnly && !progress.secretUnlocked) return;
     spendGoldAndUpdate(def.unlockCost, (p) => ({
       ...p,
       unlockedPowers: [...p.unlockedPowers, id],
@@ -482,6 +551,7 @@ export const App: React.FC = () => {
       {screen === 'title' && (
         <TitleScreen
           progress={progress}
+          matchCount={matchHistory.length}
           unlockAllStages={settings.unlockAllStages}
           soundEnabled={settings.soundEnabled}
           musicEnabled={settings.musicEnabled}
@@ -491,6 +561,7 @@ export const App: React.FC = () => {
           onSelectStage={(stage: number) => setProgress((p) => ({ ...p, selectedStage: stage }))}
           onStartBattle={startBattle}
           onOpenShop={openShop}
+          onOpenHistory={openHistory}
           onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
@@ -509,8 +580,20 @@ export const App: React.FC = () => {
           onUnlockPower={handleUnlockPower}
           onUnlockOrSelectTheme={handleUnlockOrSelectTheme}
           onPreviewTheme={setPreviewTheme}
+          onMarkSecretTabSeen={handleMarkSecretTabSeen}
           onBackToTitle={returnToTitle}
           onStartNextBattle={() => startBattle('campaign', progress.selectedStage)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {screen === 'history' && (
+        <MatchHistoryScreen
+          records={matchHistory}
+          themeId={progress.selectedTheme}
+          bestEndlessWave={progress.bestEndlessWave}
+          onClearHistory={() => setMatchHistory(clearMatchHistory())}
+          onBackToTitle={returnToTitle}
           onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
@@ -563,6 +646,10 @@ export const App: React.FC = () => {
           onCancelMeteor={() => {
             engineRef.current?.cancelMeteorTargeting();
             meteorHoverRef.current = null;
+            if (engineRef.current) setHud(engineRef.current.getHudSnapshot());
+          }}
+          onDismissSecretUnlock={() => {
+            engineRef.current?.dismissSecretUnlockPopup();
             if (engineRef.current) setHud(engineRef.current.getHudSnapshot());
           }}
           onOpenSettings={() => setSettingsOpen(true)}
