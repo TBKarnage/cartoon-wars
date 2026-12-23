@@ -1,0 +1,19 @@
+services:
+  cartoon-wars:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_PARENT_WEBHOOK_URL: "${VITE_PARENT_WEBHOOK_URL:-}"
+        VITE_PARENT_EMAIL: "${VITE_PARENT_EMAIL:-}"
+        VITE_PARENT_PIN: "${VITE_PARENT_PIN:-1234}"
+    container_name: cartoon-wars
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - games-net
+
+networks:
+  games-net:
+    external: true
